@@ -177,7 +177,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             const faded = relations.related.size > 0 && !highlighted;
             const color = conflict ? "var(--huace-danger)" : plan?.criticalEdges.has(id) ? "var(--huace-accent)" : "var(--huace-edge)";
             return {
-                ...edge, id, type: "smoothstep", selected: selectedEdge === id,
+                ...edge, id, type: "default", selected: selectedEdge === id,
                 className: faded ? "huace-edge-muted" : undefined,
                 label: detail === "full" ? `${dependencyLabel(edge)}${conflict ? " · 冲突" : ""}` : undefined,
                 ariaLabel: `${taskLabel(tasks.get(edge.source)!)} → ${taskLabel(tasks.get(edge.target)!)}：${dependencyKinds[edge.type ?? "FS"].name}，${dependencyLabel(edge)}`,
