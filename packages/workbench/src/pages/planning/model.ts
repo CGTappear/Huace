@@ -1,0 +1,114 @@
+import { z } from "zod";
+
+const date = z.string().date();
+const point = z.object({ x: z.number().finite(), y: z.number().finite() });
+export const statuses = { todo: "待办", active: "进行中", done: "已完成", blocked: "阻塞" } as const;
+export const priorities = { high: "高", normal: "中", low: "低" } as const;
+
+const task = z.object({
+    id: z.string().min(1),
+    title: z.string(),
+    status: z.enum(["todo", "active", "done", "blocked"]),
+    assignee: z.string(),
+    estimate: z.number().int().nonnegative().safe(),
+    pinnedStart: date.optional(),
+    pinnedEnd: date.optional(),
+    due: date.optional(),
+    priority: z.enum(["high", "normal", "low"]),
+    tags: z.array(z.string()),
+    notes: z.string(),
+    frameId: z.string().optional(),
+});
+const edge = z.object({ source: z.string(), target: z.string() });
+export const shapes = { rectangle: "矩形", ellipse: "椭圆", line: "直线", arrow: "箭头" } as const;
+export type Shape = keyof typeof shapes;
+
+const annotation = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("stroke"), id: z.string(), points: z.array(z.tuple([z.number().finite(), z.number().finite(), z.number().finite()])), color: z.string(), width: z.number().positive().finite() }),
+    z.object({ kind: z.literal("note"), id: z.string(), text: z.string(), position: point }),
+    z.object({ kind: z.literal("text"), id: z.string(), text: z.string(), position: point }),
+    z.object({ kind: z.literal("shape"), id: z.string(), shape: z.enum(["rectangle", "ellipse", "line", "arrow"]), start: point, end: point, color: z.string(), width: z.number().positive().finite() }),
+    z.object({ kind: z.literal("frame"), id: z.string(), text: z.string(), position: point, width: z.number().positive(), height: z.number().positive() }),
+]);
+
+export const projectSchema = z.object({
+    schemaVersion: z.literal(1),
+    id: z.string().min(1),
+    title: z.string().min(1),
+    start: date,
+    workdays: z.array(z.number().int().min(0).max(6)).min(1),
+    holidays: z.array(date),
+    weekStart: z.union([z.literal(0), z.literal(1)]),
+    tasks: z.array(task),
+    edges: z.array(edge),
+    positions: z.record(point),
+    annotations: z.array(annotation),
+});
+
+export type Project = z.infer<typeof projectSchema>;
+export type Task = z.infer<typeof task>;
+export type Dependency = z.infer<typeof edge>;
+export type Annotation = z.infer<typeof annotation>;
+
+export function localDate(value = new Date()) {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+export function newProject(): Project {
+    return {
+        schemaVersion: 1, id: crypto.randomUUID(), title: "未命名项目", start: localDate(),
+        workdays: [1, 2, 3, 4, 5], holidays: [], weekStart: 1,
+        tasks: [], edges: [], positions: {}, annotations: [],
+    };
+}
+
+export function newTask(): Task {
+    return {
+        id: crypto.randomUUID(), title: "新任务", status: "todo", assignee: "", estimate: 1,
+        priority: "normal", tags: [], notes: "",
+    };
+}
+
+export function edgeId({ source, target }: Dependency) {
+    return JSON.stringify([source, target]);
+}
+
+export function dependencyError(tasks: Task[], edges: Dependency[], { source, target }: Dependency) {
+    if (!tasks.some(task => task.id === source) || !tasks.some(task => task.id === target)) return "依赖两端必须是任务。";
+    if (source === target) return "任务不能依赖自身。";
+    const outgoing = new Map<string, string[]>();
+    for (const edge of edges) {
+        if (edge.source === source && edge.target === target) return "这条依赖已存在。";
+        const targets = outgoing.get(edge.source) ?? [];
+        targets.push(edge.target);
+        outgoing.set(edge.source, targets);
+    }
+    const visited = new Set<string>();
+    const pending = [target];
+    while (pending.length) {
+        const current = pending.pop()!;
+        if (current === source) return "该连线会形成循环依赖。";
+        if (visited.has(current)) continue;
+        visited.add(current);
+        pending.push(...(outgoing.get(current) ?? []));
+    }
+}
+
+export function readProject(value: unknown): Project {
+    const project = projectSchema.parse(value);
+    const ids = new Set(project.tasks.map(task => task.id));
+    if (ids.size !== project.tasks.length || project.tasks.some(task => !Object.hasOwn(project.positions, task.id))) {
+        throw new Error("任务 ID 重复或缺少画布位置。");
+    }
+    if (new Set(project.annotations.map(item => item.id)).size !== project.annotations.length) throw new Error("标注 ID 重复。");
+    const edges: Dependency[] = [];
+    for (const edge of project.edges) {
+        const error = dependencyError(project.tasks, edges, edge);
+        if (error) throw new Error(error);
+        edges.push(edge);
+    }
+    return project;
+}
