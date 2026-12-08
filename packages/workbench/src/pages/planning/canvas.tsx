@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
     Background, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
-    ViewportPortal, useReactFlow, useViewportStore, type Connection, type Edge, type Node, type NodeProps,
+    ViewportPortal, useReactFlow, useViewportStore, type Connection, type Edge, type Node, type NodeProps, type OnNodesChange,
 } from "@xyflow/react";
 import { ArrowRight, CalendarDays, Diamond, GitBranch, TriangleAlert, UserRound } from "lucide-react";
 import { getStroke } from "perfect-freehand";
@@ -146,7 +146,20 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             void setCenter(position.x + taskCardWidth / 2, position.y + 76, { zoom: 1 });
         }
     }, [focusRequest, project.positions, setCenter, viewportInitialized]);
-    const [drag, setDrag] = useState<{ id: string; position: { x: number; y: number } }>();
+    const [drag, setDrag] = useState<{ id: string; position: TaskNode["position"] }>();
+    // React Flow needs the measured size to retain connection handles when a node moves.
+    const [measurements, setMeasurements] = useState(() => new Map<string, NonNullable<TaskNode["measured"]>>());
+    const onNodesChange = useCallback<OnNodesChange<TaskNode>>(changes => {
+        const measured = changes.getByType("dimensions");
+        if (!measured.length) return;
+        setMeasurements(previous => {
+            const next = new Map(previous);
+            for (const { id, dimensions } of measured) {
+                if (dimensions) next.set(id, dimensions);
+            }
+            return next;
+        });
+    }, []);
     const [draft, setDraft] = useState<{ kind: "stroke" | "frame" | "shape"; points: [number, number, number][] }>();
     const drawing = useRef<typeof draft>(undefined);
     const frame = (points: [number, number, number][]) => {
@@ -157,8 +170,8 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
     const rename = useRef(actions.onRename);
     useEffect(() => { rename.current = actions.onRename; }, [actions.onRename]);
     const relations = useMemo(() => graphRelations(project.edges, selected, selectedEdge), [project.edges, selected, selectedEdge]);
-    const nodes = useMemo<TaskNode[]>(() => project.tasks.map(task => ({
-        id: task.id, type: "task", position: drag?.id === task.id ? drag.position : project.positions[task.id],
+    const taskNodes = useMemo<TaskNode[]>(() => project.tasks.map(task => ({
+        id: task.id, type: "task", position: project.positions[task.id], measured: measurements.get(task.id),
         selected: task.id === selected, ariaLabel: taskLabel(task),
         data: {
             task, date: plan?.dates.get(task.id), critical: Boolean(plan?.critical.has(task.id)),
@@ -167,7 +180,9 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             incoming: relations.incoming.get(task.id)?.length ?? 0, outgoing: relations.outgoing.get(task.id)?.length ?? 0,
             onRename: (id, title) => rename.current(id, title),
         },
-    })), [project.tasks, project.positions, selected, drag, plan, relations]);
+    })), [project.tasks, project.positions, measurements, selected, plan, relations]);
+    const nodes = useMemo(() => drag ? taskNodes.map(node =>
+        node.id === drag.id ? { ...node, position: drag.position } : node) : taskNodes, [taskNodes, drag]);
     const edges = useMemo<Edge[]>(() => {
         const tasks = new Map(project.tasks.map(task => [task.id, task]));
         return project.edges.map(edge => {
@@ -233,7 +248,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             actions.onCreate(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
         }
     }}>
-        <ReactFlow nodes={nodes} nodeTypes={nodeTypes} edges={edges}
+        <ReactFlow nodes={nodes} nodeTypes={nodeTypes} edges={edges} onNodesChange={onNodesChange}
             fitView={fitOnMount.current} fitViewOptions={{ maxZoom: 1 }} minZoom={0.1} maxZoom={4} panOnScroll zoomOnPinch
             zoomOnDoubleClick={false} zoomActivationKeyCode="Control" panActivationKeyCode="Space" deleteKeyCode={null} nodesDraggable={tool === "select"}
             nodesConnectable={tool === "select" || tool === "dependency"}
