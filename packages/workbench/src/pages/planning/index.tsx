@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import localforage from "localforage";
 import { toast } from "sonner";
-import { Plus, Redo2, Undo2, Upload, Download } from "lucide-react";
+import {
+    CalendarDays, ChartGantt, CircleCheck, Download, Eraser, GitBranch, LayoutGrid, ListChecks, MousePointer2, PenLine,
+    Plus, Redo2, Shapes, SlidersHorizontal, SquareDashed, StickyNote, TriangleAlert, Type, Undo2, Upload, Workflow,
+} from "lucide-react";
 import type { Connection } from "@xyflow/react";
 import { PlanningCanvas, tools, type Tool } from "./canvas";
 import { Gantt } from "./gantt";
-import { dependencyError, edgeId, localDate, newProject, newTask, priorities, readProject, shapes, statuses, type Shape, type Annotation, type Project, type Task } from "./model";
+import { DependencyDetails, Field, TaskDetails } from "./details";
+import { dependencyError, edgeId, localDate, newProject, newTask, readProject, shapes, type Shape, type Annotation, type Dependency, type Project, type Task } from "./model";
 import { schedule, weeklyTasks } from "./scheduler";
 import "./planning.css";
 
@@ -13,55 +17,12 @@ const storage = localforage.createInstance({ name: "huace", storeName: "planning
 const storageKey = "projects-v1";
 let pendingSave = Promise.resolve();
 const views = { canvas: "画布", gantt: "甘特图", week: "本周", settings: "项目设置" } as const;
+const viewIcons = { canvas: LayoutGrid, gantt: ChartGantt, week: ListChecks, settings: SlidersHorizontal };
+const toolIcons = { select: MousePointer2, task: LayoutGrid, dependency: GitBranch, pen: PenLine, erase: Eraser, shape: Shapes, text: Type, note: StickyNote, frame: SquareDashed };
 type Workspace = { projects: Project[]; active: string };
 type StoredWorkspace = Workspace & { revision?: string };
 type History = { past: Workspace[]; current: Workspace; future: Workspace[] };
 const makeHistory = (current: Workspace): History => ({ past: [], current, future: [] });
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-    return <label className="huace-field"><span>{label}</span>{children}</label>;
-}
-
-function TaskDetails({ task, project, date, onUpdate, onDelete, onConnect }: {
-    task: Task; project: Project; date?: { start: string; end: string; conflicts: string[] };
-    onUpdate: (changes: Partial<Task>) => void; onDelete: () => void; onConnect: (target: string) => void;
-}) {
-    return <aside className="huace-inspector" aria-label="任务详情">
-        <h2>任务详情</h2>
-        <Field label="标题"><input value={task.title} onChange={event => onUpdate({ title: event.target.value })} /></Field>
-        <Field label="状态"><select value={task.status} onChange={event => onUpdate({ status: event.target.value as Task["status"] })}>
-            {Object.entries(statuses).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select></Field>
-        <Field label="负责人"><input value={task.assignee} onChange={event => onUpdate({ assignee: event.target.value })} /></Field>
-        <Field label="工期（工作日）"><input type="number" min="0" step="1" key={task.estimate} defaultValue={task.estimate}
-            onBlur={event => {
-                const estimate = event.target.valueAsNumber;
-                if (Number.isSafeInteger(estimate) && estimate >= 0) onUpdate({ estimate });
-                else event.target.value = String(task.estimate);
-            }}
-            onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /></Field>
-        <Field label="优先级"><select value={task.priority} onChange={event => onUpdate({ priority: event.target.value as Task["priority"] })}>
-            {Object.entries(priorities).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select></Field>
-        <Field label="分区"><select value={task.frameId ?? ""} onChange={event => onUpdate({ frameId: event.target.value || undefined })}>
-            <option value="">未分组</option>
-            {project.annotations.map(item => item.kind === "frame" && <option key={item.id} value={item.id}>{item.text}</option>)}
-        </select></Field>
-        <Field label="标签（逗号分隔）"><input key={task.tags.join(",")} defaultValue={task.tags.join(", ")} onBlur={event =>
-            onUpdate({ tags: event.target.value.split(/[,，]/).map(tag => tag.trim()).filter(Boolean) })} /></Field>
-        <Field label="锁定开始"><input type="date" value={task.pinnedStart ?? ""} onChange={event => onUpdate({ pinnedStart: event.target.value || undefined })} /></Field>
-        <Field label="锁定结束"><input type="date" value={task.pinnedEnd ?? ""} onChange={event => onUpdate({ pinnedEnd: event.target.value || undefined })} /></Field>
-        <Field label="截止日期"><input type="date" value={task.due ?? ""} onChange={event => onUpdate({ due: event.target.value || undefined })} /></Field>
-        {date && <output>计划 {date.start} → {date.end}</output>}
-        {date?.conflicts.map(message => <p key={message} className="huace-error">{message}</p>)}
-        <Field label="备注"><textarea aria-label="备注" value={task.notes} onChange={event => onUpdate({ notes: event.target.value })} /></Field>
-        <Field label="添加后继任务"><select value="" onChange={event => { if (event.target.value) onConnect(event.target.value); }}>
-            <option value="">选择任务</option>
-            {project.tasks.filter(item => item.id !== task.id).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </select></Field>
-        <button className="huace-delete" type="button" onClick={onDelete}>删除任务</button>
-    </aside>;
-}
 
 export default function PlanningPage() {
     const [history, setHistory] = useState<History>();
@@ -214,21 +175,44 @@ export default function PlanningPage() {
         edit(value => {
             const positions = { ...value.positions };
             delete positions[id];
-            return { ...value, positions, tasks: value.tasks.filter(item => item.id !== id), edges: value.edges.filter(item => item.source !== id && item.target !== id) };
+            return { ...value, positions, tasks: value.tasks.filter(item => item.id !== id).map(item => item.parentId === id ? { ...item, parentId: undefined } : item), edges: value.edges.filter(item => item.source !== id && item.target !== id) };
         });
         resetSelection();
     }
 
     function connect(connection: Connection, prior?: string) {
         if (!project) return;
-        const edge = { source: connection.source, target: connection.target };
+        const original = project.edges.find(item => edgeId(item) === prior);
+        const edge = { ...original, source: connection.source, target: connection.target };
         const edges = project.edges.filter(item => edgeId(item) !== prior);
         const error = dependencyError(project.tasks, edges, edge);
         if (error) return toast.error(error);
         if (prior === edgeId(edge)) return;
         edit(value => ({ ...value, edges: [...edges, edge] }));
-        setSelectedEdge(edgeId(edge));
+        openEdge(edgeId(edge));
+    }
+
+    function openEdge(id: string) {
+        setSelectedEdge(id);
         setSelected(null);
+        setAnnotation(null);
+    }
+
+    function updateEdge(id: string, changes: Pick<Dependency, "type" | "lag">) {
+        if (!project) return false;
+        const edge = project.edges.find(item => edgeId(item) === id);
+        if (!edge) return false;
+        const next = { ...edge, ...changes };
+        if ((next.type ?? "FS") === (edge.type ?? "FS") && (next.lag ?? 0) === (edge.lag ?? 0)) return true;
+        const edges = project.edges.map(item => item === edge ? next : item);
+        try {
+            if (plan) schedule({ ...project, edges });
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "无法计算排期。");
+            return false;
+        }
+        edit(value => ({ ...value, edges }));
+        return true;
     }
 
     function removeEdge(id: string) {
@@ -292,6 +276,16 @@ export default function PlanningPage() {
     const task = project.tasks.find(item => item.id === selected);
     const chosenAnnotation = project.annotations.find(item => item.id === annotation);
     const edge = project.edges.find(item => edgeId(item) === selectedEdge);
+    const done = project.tasks.filter(item => item.status === "done").length;
+    const conflicts = plan ? [...plan.dates.values()].filter(item => item.conflicts.length).length : 0;
+
+    function createTask() {
+        const item = newTask();
+        const last = project!.tasks.at(-1);
+        const position = last ? project!.positions[last.id] : { x: 64, y: 0 };
+        addTask({ x: position.x, y: position.y + 180 }, item);
+        setFocus({ id: item.id });
+    }
 
     return <section className="huace" tabIndex={-1} onKeyDown={event => {
         const target = event.target;
@@ -308,9 +302,12 @@ export default function PlanningPage() {
         } else if ((event.metaKey || event.ctrlKey) && view === "canvas" && event.key.toLowerCase() === "v" && taskClipboard.current) {
             const copied = taskClipboard.current;
             addTask({ x: copied.position.x + 24, y: copied.position.y + 24 }, {
-                ...copied.task, id: crypto.randomUUID(), frameId: undefined,
+                ...copied.task, id: crypto.randomUUID(), frameId: undefined, parentId: undefined, wbs: undefined,
             });
             event.preventDefault();
+        } else if (event.key === "Escape" && view === "canvas") {
+            resetSelection();
+            setTool("select");
         } else if (event.key === "Delete" && view === "canvas") {
             if (task) removeTask(task.id);
             else if (edge) removeEdge(edgeId(edge));
@@ -322,39 +319,48 @@ export default function PlanningPage() {
         }
     }}>
         <header className="huace-header">
-            <strong className="huace-brand">画策</strong>
-            <select aria-label="当前项目" value={project.id} onChange={event => {
-                const id = event.target.value;
-                chooseProject(id);
-                resetSelection();
-            }}>
-                {current.projects.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-            </select>
-            <button type="button" aria-label="新建项目" title="新建项目" onClick={() => addProject()}><Plus size={17} /></button>
+            <div className="huace-project-picker">
+                <span className="huace-project-icon" aria-hidden="true"><Workflow size={19} /></span>
+                <label><span>画策</span><select aria-label="当前项目" value={project.id} onChange={event => {
+                    chooseProject(event.target.value);
+                    resetSelection();
+                }}>
+                    {current.projects.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                </select></label>
+                <button className="huace-icon-button" type="button" aria-label="新建项目" title="新建项目" onClick={() => addProject()}><Plus size={17} /></button>
+            </div>
             <nav aria-label="项目视图">
-                {Object.entries(views).map(([key, label]) => <button key={key} type="button" aria-pressed={view === key}
-                    onClick={() => { setView(key as keyof typeof views); setFocus(null); }}>{label}</button>)}
+                {(Object.keys(views) as (keyof typeof views)[]).map(key => {
+                    const Icon = viewIcons[key];
+                    return <button key={key} type="button" aria-pressed={view === key}
+                        onClick={() => { setView(key); setFocus(null); }}><Icon size={16} />{views[key]}</button>;
+                })}
             </nav>
             <div className="huace-actions">
-                <button type="button" title="撤销" aria-label="撤销" disabled={!history.past.length} onClick={undo}><Undo2 size={17} /></button>
-                <button type="button" title="重做" aria-label="重做" disabled={!history.future.length} onClick={redo}><Redo2 size={17} /></button>
-                <button type="button" title="导入项目 JSON" aria-label="导入项目 JSON" onClick={() => fileInput.current?.click()}><Upload size={17} /></button>
-                <button type="button" title="导出项目 JSON" aria-label="导出项目 JSON" onClick={exportProject}><Download size={17} /></button>
+                <button className="huace-icon-button" type="button" title="撤销" aria-label="撤销" disabled={!history.past.length} onClick={undo}><Undo2 size={17} /></button>
+                <button className="huace-icon-button" type="button" title="重做" aria-label="重做" disabled={!history.future.length} onClick={redo}><Redo2 size={17} /></button>
+                <button className="huace-icon-button" type="button" title="导入项目 JSON" aria-label="导入项目 JSON" onClick={() => fileInput.current?.click()}><Upload size={17} /></button>
+                <button className="huace-icon-button" type="button" title="导出项目 JSON" aria-label="导出项目 JSON" onClick={exportProject}><Download size={17} /></button>
                 <input ref={fileInput} hidden type="file" accept=".json,application/json" onChange={importProject} />
             </div>
         </header>
         {(saveError || planning.error) && <div className="huace-alert" role="alert">{saveError || planning.error}</div>}
         {view === "canvas" && <>
+            <div className="huace-project-summary" aria-label="项目概况">
+                <span><ListChecks size={15} /><strong>{project.tasks.length}</strong> 项任务</span>
+                <span><GitBranch size={15} /><strong>{project.edges.length}</strong> 条依赖</span>
+                <span><CircleCheck size={15} /><strong>{done}</strong> 项已完成</span>
+                {conflicts > 0 && <span className="huace-summary-conflict"><TriangleAlert size={15} /><strong>{conflicts}</strong> 项冲突</span>}
+                {plan?.finish && <span className="huace-project-finish"><CalendarDays size={15} />预计完工 <strong>{plan.finish}</strong></span>}
+            </div>
             <div className="huace-toolbar" role="group" aria-label="画布工具">
-                <button type="button" onClick={() => {
-                    const item = newTask();
-                    const last = project.tasks.at(-1);
-                    const position = last ? project.positions[last.id] : { x: 48, y: 0 };
-                    addTask({ x: position.x, y: position.y + 144 }, item);
-                    setFocus({ id: item.id });
-                }}>新建任务</button>
-                {Object.entries(tools).map(([key, label]) => <button key={key} type="button" aria-pressed={tool === key}
-                    onClick={() => setTool(key as Tool)}>{label}</button>)}
+                <button className="huace-primary" type="button" onClick={createTask}><Plus size={17} />新建任务</button>
+                {([["select", "task", "dependency"], ["pen", "erase", "shape", "text", "note", "frame"]] as const).map((group, index) =>
+                    <div className="huace-tool-group" key={index}>{group.map(key => {
+                        const Icon = toolIcons[key];
+                        return <button key={key} type="button" aria-pressed={tool === key} onClick={() => setTool(key)}><Icon size={15} />{tools[key]}</button>;
+                    })}</div>)}
+                {tool === "dependency" && <span className="huace-tool-hint">从前置任务右侧拖到后继任务左侧</span>}
                 {tool === "shape" && <label>形状 <select value={shape} onChange={event => setShape(event.target.value as Shape)}>
                     {Object.entries(shapes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                 </select></label>}
@@ -363,23 +369,28 @@ export default function PlanningPage() {
                         onChange={event => setPen({ ...pen, width: Number(event.target.value) })} /></label></>}
             </div>
             <div className="huace-editor">
+                {!project.tasks.length && tool === "select" && <div className="huace-empty">
+                    <span><Workflow size={25} /></span>
+                    <h2>创建第一项任务</h2>
+                    <p>拖动任务右侧连接点，建立前置与后继关系。</p>
+                    <button className="huace-primary" type="button" onClick={createTask}><Plus size={17} />新建任务</button>
+                </div>}
                 <PlanningCanvas key={project.id} project={project} plan={plan} selected={selected} selectedEdge={selectedEdge} tool={tool} pen={pen} shape={shape} focusRequest={focus}
                     onSelect={id => { setSelected(id); setSelectedEdge(null); setAnnotation(null); }}
                     onSelectEdge={id => { setSelectedEdge(id); if (id) { setSelected(null); setAnnotation(null); } }}
                     onCreate={addTask} onMove={(id, position) => edit(value => ({ ...value, positions: { ...value.positions, [id]: position } }))}
                     onRename={(id, title) => updateTask(id, { title })} onConnect={connect} onAnnotate={addAnnotation} onErase={removeAnnotation}
                     onEditAnnotation={id => { setAnnotation(id); setSelected(null); setSelectedEdge(null); }} />
-                {task && <TaskDetails key={task.id} task={task} project={project} date={plan?.dates.get(task.id)}
+                {task && <TaskDetails key={task.id} task={task} project={project} plan={plan}
                     onUpdate={changes => updateTask(task.id, changes)} onDelete={() => removeTask(task.id)}
-                    onConnect={target => connect({ source: task.id, target, sourceHandle: null, targetHandle: null })} />}
-                {edge && <aside className="huace-inspector"><h2>完成后开始</h2>
-                    <p>{project.tasks.find(item => item.id === edge.source)?.title} → {project.tasks.find(item => item.id === edge.target)?.title}</p>
-                    <Field label="重连到"><select value={edge.target} onChange={event =>
-                        connect({ source: edge.source, target: event.target.value, sourceHandle: null, targetHandle: null }, edgeId(edge))}>
-                        {project.tasks.filter(item => item.id !== edge.source).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-                    </select></Field>
-                    <button className="huace-delete" type="button" onClick={() => removeEdge(edgeId(edge))}>删除依赖</button>
-                </aside>}
+                    onConnect={(id, direction) => connect({
+                        source: direction === "incoming" ? id : task.id, target: direction === "incoming" ? task.id : id,
+                        sourceHandle: null, targetHandle: null,
+                    })} onOpen={openEdge} onClose={resetSelection} />}
+                {edge && <DependencyDetails key={edgeId(edge)} edge={edge} project={project} plan={plan}
+                    onUpdate={changes => updateEdge(edgeId(edge), changes)}
+                    onReconnect={target => connect({ source: edge.source, target, sourceHandle: null, targetHandle: null }, edgeId(edge))}
+                    onLocate={locate} onDelete={() => removeEdge(edgeId(edge))} onClose={resetSelection} />}
                 {chosenAnnotation && chosenAnnotation.kind !== "stroke" && chosenAnnotation.kind !== "shape" && <aside className="huace-inspector">
                     <Field label={chosenAnnotation.kind === "note" ? "便签" : chosenAnnotation.kind === "text" ? "文字" : "分区名称"}><textarea aria-label={chosenAnnotation.kind === "note" ? "便签" : chosenAnnotation.kind === "text" ? "文字" : "分区名称"} value={chosenAnnotation.text} onChange={event => {
                         const text = event.target.value;
