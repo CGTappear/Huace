@@ -1,26 +1,42 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
     Background, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
-    ViewportPortal, useReactFlow, useViewportStore, type Connection, type Node, type NodeProps,
+    ViewportPortal, useReactFlow, useViewportStore, type Connection, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
+import { ArrowRight, CalendarDays, Diamond, GitBranch, TriangleAlert, UserRound } from "lucide-react";
 import { getStroke } from "perfect-freehand";
-import { edgeId, statuses, type Annotation, type Project, type Shape, type Task } from "./model";
+import { dependencyKinds, dependencyLabel, edgeId, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Annotation, type Dependency, type Project, type Shape, type Task } from "./model";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import type { schedule } from "./scheduler";
 import "@xyflow/react/dist/style.css";
 
-export const tools = { select: "选择", task: "任务", dependency: "依赖", pen: "画笔", erase: "橡皮", shape: "形状", text: "文字", note: "便签", frame: "分区" } as const;
+export const tools = { select: "选择", task: "放置任务", dependency: "依赖", pen: "画笔", erase: "橡皮", shape: "形状", text: "文字", note: "便签", frame: "分区" } as const;
 export type Tool = keyof typeof tools;
 
-type TaskNode = Node<{ task: Task; date?: { start: string; end: string }; critical: boolean; conflict: boolean; onRename: (id: string, title: string) => void }, "task">;
+const taskCardWidth = 224;
+type TaskNode = Node<{
+    task: Task;
+    date?: { start: string; end: string };
+    critical: boolean;
+    conflict: boolean;
+    muted: boolean;
+    incoming: number;
+    outgoing: number;
+    onRename: (id: string, title: string) => void;
+}, "task">;
 
 function TaskCard({ data, selected }: NodeProps<TaskNode>) {
-    const { task, date, critical, conflict } = data;
+    const { task, date, critical, conflict, muted, incoming, outgoing } = data;
     const [editing, setEditing] = useState(false);
-    return <article className="huace-task" data-selected={selected} data-done={task.status === "done"}>
-        <Handle type="target" position={Position.Left} aria-label="前置依赖连接点" />
-        <div className="huace-task-status">{statuses[task.status]}{critical && " · 关键路径"}{conflict && " · 排期冲突"}</div>
+    const progress = taskProgress(task);
+    const kind = taskKind(task);
+    return <article className="huace-task" data-selected={selected} data-status={task.status} data-muted={muted} data-conflict={conflict}>
+        <Handle type="target" position={Position.Left} aria-label="前置依赖连接点" title="前置任务连入这里" />
+        <div className="huace-task-top">
+            <span className="huace-task-code">{kind === "milestone" && <Diamond size={12} />}{task.wbs || taskKinds[kind]}</span>
+            <span className="huace-task-status" data-status={task.status}>{statuses[task.status]}</span>
+        </div>
         {editing ? <input className="nodrag nopan" aria-label="编辑任务标题" defaultValue={task.title} autoFocus
             onBlur={event => {
                 setEditing(false);
@@ -33,9 +49,19 @@ function TaskCard({ data, selected }: NodeProps<TaskNode>) {
                     event.currentTarget.blur();
                 }
             }} /> : <strong onDoubleClick={() => setEditing(true)}>{task.title || "未命名任务"}</strong>}
-        <small>{task.assignee || "未分配"} · {task.estimate ? `${task.estimate} 工作日` : "里程碑"}</small>
-        {date && <small>{date.start} → {date.end}</small>}
-        <Handle type="source" position={Position.Right} aria-label="后继依赖连接点" />
+        <div className="huace-task-person"><UserRound size={13} /><span title={[task.department, task.assignee].filter(Boolean).join(" · ")}>
+            {[task.department, task.assignee].filter(Boolean).join(" · ") || "未分配负责人"}
+        </span><span>{task.estimate} 日</span></div>
+        <div className="huace-task-meta">
+            {date && <span title={`${date.start} → ${date.end}`}><CalendarDays size={13} />{date.start.slice(5)}<ArrowRight size={11} />{date.end.slice(5)}</span>}
+            {conflict ? <span className="huace-task-warn" title="排期冲突"><TriangleAlert size={14} />冲突</span>
+                : critical && <span className="huace-task-critical" title="关键路径"><GitBranch size={13} />关键</span>}
+        </div>
+        <div className="huace-task-footer">
+            <span title={`前置 ${incoming} 项，后继 ${outgoing} 项`}><small>前</small> {incoming} <ArrowRight size={11} /> <small>后</small> {outgoing}</span>
+            <div className="huace-task-progress"><progress aria-label="实际进度" value={progress} max={100} /><span>{progress}%</span></div>
+        </div>
+        <Handle type="source" position={Position.Right} aria-label="后继依赖连接点" title="从这里连向后继任务" />
     </article>;
 }
 
@@ -65,6 +91,46 @@ function strokePath(points: [number, number, number][], width: number) {
     return outline.length ? `M ${outline.map(([x, y]) => `${x},${y}`).join(" L ")} Z` : undefined;
 }
 
+function graphRelations(edges: Dependency[], selected: string | null, selectedEdge: string | null) {
+    const incoming = new Map<string, Dependency[]>();
+    const outgoing = new Map<string, Dependency[]>();
+    for (const edge of edges) {
+        const predecessors = incoming.get(edge.target) ?? [];
+        const successors = outgoing.get(edge.source) ?? [];
+        predecessors.push(edge);
+        successors.push(edge);
+        incoming.set(edge.target, predecessors);
+        outgoing.set(edge.source, successors);
+    }
+
+    const related = new Set<string>();
+    const emphasized = new Set<string>();
+    const chosen = selectedEdge && edges.find(edge => edgeId(edge) === selectedEdge);
+    if (chosen) {
+        related.add(chosen.source);
+        related.add(chosen.target);
+        emphasized.add(edgeId(chosen));
+    }
+    if (selected) {
+        related.add(selected);
+        for (const [graph, endpoint] of [[incoming, "source"], [outgoing, "target"]] as const) {
+            const visited = new Set([selected]);
+            const queue = [selected];
+            for (const current of queue) {
+                for (const edge of graph.get(current) ?? []) {
+                    const id = edge[endpoint];
+                    related.add(id);
+                    emphasized.add(edgeId(edge));
+                    if (visited.has(id)) continue;
+                    visited.add(id);
+                    queue.push(id);
+                }
+            }
+        }
+    }
+    return { incoming, outgoing, related, emphasized };
+}
+
 function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusRequest, ...actions }: Props) {
     const { screenToFlowPosition, setCenter, viewportInitialized } = useReactFlow();
     const detail = useViewportStore(state => state.transform[2] < 0.23 ? "block" : state.transform[2] < 0.55 ? "title" : "full");
@@ -77,7 +143,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
         const position = project.positions[focusRequest.id];
         if (position) {
             focused.current = focusRequest;
-            void setCenter(position.x + 110, position.y + 50, { zoom: 1 });
+            void setCenter(position.x + taskCardWidth / 2, position.y + 76, { zoom: 1 });
         }
     }, [focusRequest, project.positions, setCenter, viewportInitialized]);
     const [drag, setDrag] = useState<{ id: string; position: { x: number; y: number } }>();
@@ -90,11 +156,41 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
     };
     const rename = useRef(actions.onRename);
     useEffect(() => { rename.current = actions.onRename; }, [actions.onRename]);
+    const relations = useMemo(() => graphRelations(project.edges, selected, selectedEdge), [project.edges, selected, selectedEdge]);
     const nodes = useMemo<TaskNode[]>(() => project.tasks.map(task => ({
         id: task.id, type: "task", position: drag?.id === task.id ? drag.position : project.positions[task.id],
-        selected: task.id === selected, ariaLabel: task.title,
-        data: { task, date: plan?.dates.get(task.id), critical: Boolean(plan?.critical.has(task.id)), conflict: Boolean(plan?.dates.get(task.id)?.conflicts.length), onRename: (id, title) => rename.current(id, title) },
-    })), [project, selected, drag, plan]);
+        selected: task.id === selected, ariaLabel: taskLabel(task),
+        data: {
+            task, date: plan?.dates.get(task.id), critical: Boolean(plan?.critical.has(task.id)),
+            conflict: Boolean(plan?.dates.get(task.id)?.conflicts.length),
+            muted: relations.related.size > 0 && !relations.related.has(task.id),
+            incoming: relations.incoming.get(task.id)?.length ?? 0, outgoing: relations.outgoing.get(task.id)?.length ?? 0,
+            onRename: (id, title) => rename.current(id, title),
+        },
+    })), [project.tasks, project.positions, selected, drag, plan, relations]);
+    const edges = useMemo<Edge[]>(() => {
+        const tasks = new Map(project.tasks.map(task => [task.id, task]));
+        return project.edges.map(edge => {
+            const id = edgeId(edge);
+            const conflict = plan?.conflictingEdges.has(id);
+            const highlighted = relations.emphasized.has(id);
+            const faded = relations.related.size > 0 && !highlighted;
+            const color = conflict ? "var(--huace-danger)" : plan?.criticalEdges.has(id) ? "var(--huace-accent)" : "var(--huace-edge)";
+            return {
+                ...edge, id, type: "smoothstep", selected: selectedEdge === id,
+                className: faded ? "huace-edge-muted" : undefined,
+                label: detail === "full" ? `${dependencyLabel(edge)}${conflict ? " · 冲突" : ""}` : undefined,
+                ariaLabel: `${taskLabel(tasks.get(edge.source)!)} → ${taskLabel(tasks.get(edge.target)!)}：${dependencyKinds[edge.type ?? "FS"].name}，${dependencyLabel(edge)}`,
+                labelShowBg: true,
+                labelStyle: { fill: color, fontSize: 11, fontWeight: 650 },
+                labelBgStyle: { fill: "var(--huace-surface)", stroke: color, strokeWidth: 0.7 },
+                labelBgPadding: [6, 4], labelBgBorderRadius: 6,
+                style: { stroke: color, strokeWidth: highlighted ? 3 : 2, strokeDasharray: conflict ? "5 3" : undefined },
+                markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
+                interactionWidth: 22,
+            };
+        });
+    }, [project.tasks, project.edges, relations, detail, selectedEdge, plan]);
 
     function addDrawingPoint(event: PointerEvent<HTMLDivElement>) {
         const active = drawing.current;
@@ -137,12 +233,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             actions.onCreate(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
         }
     }}>
-        <ReactFlow nodes={nodes} nodeTypes={nodeTypes}
-            edges={project.edges.map(edge => {
-                const id = edgeId(edge);
-                const color = plan?.conflictingEdges.has(id) ? "#ef4444" : plan?.criticalEdges.has(id) ? "#a855f7" : "#64748b";
-                return { ...edge, id, selected: selectedEdge === id, style: { stroke: color, strokeWidth: selectedEdge === id ? 4 : 2 }, markerEnd: { type: MarkerType.ArrowClosed, color } };
-            })}
+        <ReactFlow nodes={nodes} nodeTypes={nodeTypes} edges={edges}
             fitView={fitOnMount.current} fitViewOptions={{ maxZoom: 1 }} minZoom={0.1} maxZoom={4} panOnScroll zoomOnPinch
             zoomOnDoubleClick={false} zoomActivationKeyCode="Control" panActivationKeyCode="Space" deleteKeyCode={null} nodesDraggable={tool === "select"}
             nodesConnectable={tool === "select" || tool === "dependency"}
@@ -180,6 +271,9 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
                 })()}
             </ViewportPortal>
         </ReactFlow>
+        {project.edges.length > 0 && <div className="huace-legend" aria-label="依赖图例">
+            <span><i />普通依赖</span><span><i />关键路径</span><span><i />排期冲突</span>
+        </div>}
         {(tool === "task" || tool === "note" || tool === "pen" || tool === "frame" || tool === "shape" || tool === "text") && <div className="huace-drawing-layer"
             onPointerDown={event => {
                 if (event.button !== 0) return;
