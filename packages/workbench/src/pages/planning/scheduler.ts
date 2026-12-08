@@ -1,4 +1,4 @@
-import { edgeId, type Project } from "./model";
+import { dependencyKinds, dependencyLabel, edgeId, taskLabel, type Dependency, type Project } from "./model";
 
 const DAY = 86_400_000;
 const toDay = (date: string) => Date.parse(date + "T00:00:00Z") / DAY;
@@ -58,38 +58,47 @@ export function workCalendar(project: Pick<Project, "workdays" | "holidays">) {
 export function schedule(project: Pick<Project, "tasks" | "edges" | "start" | "workdays" | "holidays">) {
     const calendar = workCalendar(project);
     const tasks = new Map(project.tasks.map(task => [task.id, task]));
-    const incoming = new Map(project.tasks.map(task => [task.id, [] as string[]]));
+    const incoming = new Map(project.tasks.map(task => [task.id, [] as Dependency[]]));
     const outgoing = new Map(project.tasks.map(task => [task.id, [] as string[]]));
-    for (const { source, target } of project.edges) {
-        incoming.get(target)!.push(source);
-        outgoing.get(source)!.push(target);
+    for (const edge of project.edges) {
+        incoming.get(edge.target)!.push(edge);
+        outgoing.get(edge.source)!.push(edge.target);
     }
     const remaining = new Map([...incoming].map(([id, sources]) => [id, sources.length]));
     const queue = project.tasks.filter(task => !remaining.get(task.id)).map(task => task.id);
     const dates = new Map<string, { start: string; end: string; conflicts: string[]; driving: string[] }>();
     const conflictingEdges = new Set<string>();
+    const constraints = new Map<string, { date: string; target: "start" | "end" }>();
     let finish = "";
     const projectStart = calendar.shift(project.start, 0);
     for (const id of queue) {
         const task = tasks.get(id)!;
         const offsets = Math.max(0, task.estimate - 1);
-        const prerequisites = incoming.get(id)!.map(source => ({
-            source, date: calendar.shift(addDays(dates.get(source)!.end, 1), 0),
-        }));
-        const earliest = prerequisites.reduce((latest, item) => item.date > latest ? item.date : latest, projectStart);
+        const prerequisites = incoming.get(id)!.map(edge => {
+            const type = edge.type ?? "FS";
+            const relation = dependencyKinds[type];
+            const reference = dates.get(edge.source)![relation.source];
+            const base = calendar.shift(type === "FS" ? addDays(reference, 1) : reference, 0);
+            const date = calendar.shift(base, edge.lag ?? 0);
+            const start = relation.target === "end" && offsets ? calendar.shift(date, -offsets) : date;
+            constraints.set(edgeId(edge), { date, target: relation.target });
+            return { edge, date, start, target: relation.target };
+        });
+        const earliest = prerequisites.reduce((latest, item) => item.start > latest ? item.start : latest, projectStart);
         const start = task.pinnedStart ?? (task.pinnedEnd && offsets ? calendar.shift(task.pinnedEnd, -offsets) : task.pinnedEnd) ?? earliest;
         const end = task.pinnedEnd ?? (offsets ? calendar.shift(start, offsets) : start);
+        const actual = { start, end };
         const conflicts: string[] = [];
-        for (const dependency of prerequisites) {
-            if (start >= dependency.date) continue;
-            conflictingEdges.add(edgeId({ source: dependency.source, target: id }));
-            conflicts.push(`早于前置任务「${tasks.get(dependency.source)!.title}」允许的开始日`);
+        for (const { edge, target, date } of prerequisites) {
+            if (actual[target] >= date) continue;
+            conflictingEdges.add(edgeId(edge));
+            conflicts.push(`「${taskLabel(tasks.get(edge.source)!)}」的 ${dependencyLabel(edge)} 要求${target === "start" ? "开始" : "完成"}不早于 ${date}`);
         }
         if (start < projectStart) conflicts.push("早于项目开始日");
         if (end < start) conflicts.push("结束日早于开始日");
         if (task.due && end > task.due) conflicts.push("晚于截止日");
         if (!calendar.isWorking(start) || !calendar.isWorking(end)) conflicts.push("锁定日期落在非工作日");
-        const driving = prerequisites.filter(item => item.date === start).map(item => item.source);
+        const driving = prerequisites.filter(item => item.date === actual[item.target]).map(item => item.edge.source);
         dates.set(id, { start, end, conflicts, driving });
         if (end > finish) finish = end;
         for (const target of outgoing.get(id)!) {
@@ -112,7 +121,7 @@ export function schedule(project: Pick<Project, "tasks" | "edges" | "start" | "w
             longest.push(source);
         }
     }
-    return { dates, finish, critical, criticalEdges, conflictingEdges };
+    return { dates, finish, critical, criticalEdges, conflictingEdges, constraints };
 }
 
 export function weeklyTasks(project: Project, plan: ReturnType<typeof schedule>, today: string) {
@@ -121,6 +130,7 @@ export function weeklyTasks(project: Project, plan: ReturnType<typeof schedule>,
     const tasks = new Map(project.tasks.map(task => [task.id, task]));
     const predecessors = new Map<string, string[]>();
     for (const edge of project.edges) {
+        if (edge.type && edge.type !== "FS") continue;
         const sources = predecessors.get(edge.target) ?? [];
         sources.push(edge.source);
         predecessors.set(edge.target, sources);
