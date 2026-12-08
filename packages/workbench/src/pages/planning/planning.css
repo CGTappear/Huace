@@ -419,3 +419,86 @@
     .huace-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .huace-project-finish { margin-left: 0; }
 }
+
+.huace, .huace-edge-menu {
+    --huace-edge-blue: #2563b4;
+    --huace-edge-teal: #087e83;
+    --huace-edge-green: #247449;
+    --huace-edge-amber: #a65b10;
+    --huace-edge-pink: #b63f72;
+    --huace-edge-violet: #7850ad;
+}
+.dark :is(.huace, .huace-edge-menu) {
+    --huace-edge-blue: #79b1f2;
+    --huace-edge-teal: #62c9cf;
+    --huace-edge-green: #76ce97;
+    --huace-edge-amber: #efb16e;
+    --huace-edge-pink: #f694bc;
+    --huace-edge-violet: #c9a7f2;
+}
+
+.huace-edge-flow {
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 3 26;
+    pointer-events: none;
+    animation: huace-edge-flow 1s linear infinite;
+}
+
+@keyframes huace-edge-flow {
+    to { stroke-dashoffset: -29; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .huace-edge-flow { display: none; animation: none; }
+}
+
+.huace-edge-menu {
+    z-index: 80;
+    min-width: 152px;
+    max-height: var(--radix-context-menu-content-available-height);
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 8px 24px rgb(0 0 0 / .18);
+    font-size: 13px;
+}
+
+.huace-edge-menu-label {
+    padding: 6px 9px 4px;
+    color: var(--muted-foreground);
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.huace-edge-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+    outline: none;
+}
+
+.huace-edge-menu-item[data-highlighted] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+}
+
+.huace-edge-color {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    border-radius: 50%;
+}
+
+.huace-edge-color[data-auto=true] {
+    background: linear-gradient(135deg, var(--huace-edge-blue), var(--huace-edge-violet), var(--huace-edge-pink));
+}
+
+.huace-edge-color-check { margin-left: auto; }

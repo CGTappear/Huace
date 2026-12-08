@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowDownLeft, ArrowUpRight, CalendarDays, GitBranch, X } from "lucide-react";
-import { dependencyKinds, dependencyLabel, edgeId, parentError, priorities, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Dependency, type DependencyKind, type Project, type Task } from "./model";
+import { dependencyColors, dependencyKinds, dependencyLabel, edgeId, parentError, priorities, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Dependency, type DependencyColor, type DependencyKind, type Project, type Task } from "./model";
+import { dependencyColorNames } from "./dependency-edge";
 import type { schedule } from "./scheduler";
 
 type Plan = ReturnType<typeof schedule>;
@@ -139,7 +140,7 @@ export function TaskDetails({ task, project, plan, onUpdate, onDelete, onConnect
 
 export function DependencyDetails({ edge, project, plan, onUpdate, onReconnect, onLocate, onDelete, onClose }: {
     edge: Dependency; project: Project; plan: Plan | null;
-    onUpdate: (changes: Pick<Dependency, "type" | "lag">) => boolean;
+    onUpdate: (changes: Pick<Dependency, "type" | "lag" | "color">) => boolean;
     onReconnect: (target: string) => void; onLocate: (id: string) => void;
     onDelete: () => void; onClose: () => void;
 }) {
@@ -178,6 +179,11 @@ export function DependencyDetails({ edge, project, plan, onUpdate, onReconnect, 
         {constraint && <p className="huace-constraint" data-conflict={Boolean(conflict)}>
             {conflict ? "排期冲突 · " : ""}后继任务{constraint.target === "start" ? "开始" : "完成"}不得早于 {constraint.date}
         </p>}
+        <Field label="依赖线颜色"><select value={edge.color ?? ""} onChange={event =>
+            onUpdate({ color: (event.target.value || undefined) as DependencyColor | undefined })}>
+            <option value="">自动配色</option>
+            {dependencyColors.map(color => <option key={color} value={color}>{dependencyColorNames[color]}</option>)}
+        </select></Field>
         <Field label="更换后继任务"><select value={edge.target} onChange={event => onReconnect(event.target.value)}>
             {project.tasks.filter(item => item.id !== edge.source).map(item => <option key={item.id} value={item.id}>{taskLabel(item)}</option>)}
         </select></Field>
