@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
     Background, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
-    ViewportPortal, useReactFlow, useViewportStore, type Connection, type Edge, type Node, type NodeProps, type OnNodesChange,
+    ViewportPortal, useReactFlow, useViewportStore, type Connection, type Node, type NodeProps, type OnNodesChange,
 } from "@xyflow/react";
 import { ArrowRight, CalendarDays, Diamond, GitBranch, TriangleAlert, UserRound } from "lucide-react";
 import { getStroke } from "perfect-freehand";
-import { dependencyKinds, dependencyLabel, edgeId, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Annotation, type Dependency, type Project, type Shape, type Task } from "./model";
+import { dependencyKinds, dependencyLabel, edgeId, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Annotation, type Dependency, type DependencyColor, type Project, type Shape, type Task } from "./model";
+import { dependencyEdgeTypes, dependencyStroke, type CanvasDependency } from "./dependency-edge";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import type { schedule } from "./scheduler";
@@ -78,6 +79,7 @@ type Props = {
     onSelect: (id: string | null) => void;
     onRename: (id: string, title: string) => void;
     onSelectEdge: (id: string | null) => void;
+    onEdgeColorChange: (id: string, color?: DependencyColor) => void;
     onCreate: (point: { x: number; y: number }) => void;
     onMove: (id: string, point: { x: number; y: number }) => void;
     onConnect: (connection: Connection, prior?: string) => void;
@@ -131,7 +133,7 @@ function graphRelations(edges: Dependency[], selected: string | null, selectedEd
     return { incoming, outgoing, related, emphasized };
 }
 
-function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusRequest, ...actions }: Props) {
+function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusRequest, onEdgeColorChange, ...actions }: Props) {
     const { screenToFlowPosition, setCenter, viewportInitialized } = useReactFlow();
     const detail = useViewportStore(state => state.transform[2] < 0.23 ? "block" : state.transform[2] < 0.55 ? "title" : "full");
     const mode = useThemeStore(state => state.theme);
@@ -183,29 +185,31 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
     })), [project.tasks, project.positions, measurements, selected, plan, relations]);
     const nodes = useMemo(() => drag ? taskNodes.map(node =>
         node.id === drag.id ? { ...node, position: drag.position } : node) : taskNodes, [taskNodes, drag]);
-    const edges = useMemo<Edge[]>(() => {
+    const edges = useMemo<CanvasDependency[]>(() => {
         const tasks = new Map(project.tasks.map(task => [task.id, task]));
         return project.edges.map(edge => {
             const id = edgeId(edge);
             const conflict = plan?.conflictingEdges.has(id);
             const highlighted = relations.emphasized.has(id);
             const faded = relations.related.size > 0 && !highlighted;
-            const color = conflict ? "var(--huace-danger)" : plan?.criticalEdges.has(id) ? "var(--huace-accent)" : "var(--huace-edge)";
+            const color = dependencyStroke(edge.color, Boolean(conflict), Boolean(plan?.criticalEdges.has(id)));
+            const labelColor = conflict ? "var(--huace-danger)" : color;
             return {
-                ...edge, id, type: "default", selected: selectedEdge === id,
+                id, source: edge.source, target: edge.target, type: "dependency", selected: selectedEdge === id,
+                data: { color: edge.color, flow: !faded && detail !== "block", onColorChange: onEdgeColorChange },
                 className: faded ? "huace-edge-muted" : undefined,
                 label: detail === "full" ? `${dependencyLabel(edge)}${conflict ? " · 冲突" : ""}` : undefined,
                 ariaLabel: `${taskLabel(tasks.get(edge.source)!)} → ${taskLabel(tasks.get(edge.target)!)}：${dependencyKinds[edge.type ?? "FS"].name}，${dependencyLabel(edge)}`,
                 labelShowBg: true,
-                labelStyle: { fill: color, fontSize: 11, fontWeight: 650 },
-                labelBgStyle: { fill: "var(--huace-surface)", stroke: color, strokeWidth: 0.7 },
+                labelStyle: { fill: labelColor, fontSize: 11, fontWeight: 650 },
+                labelBgStyle: { fill: "var(--huace-surface)", stroke: labelColor, strokeWidth: 0.7 },
                 labelBgPadding: [6, 4], labelBgBorderRadius: 6,
                 style: { stroke: color, strokeWidth: highlighted ? 3 : 2, strokeDasharray: conflict ? "5 3" : undefined },
                 markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
                 interactionWidth: 22,
             };
         });
-    }, [project.tasks, project.edges, relations, detail, selectedEdge, plan]);
+    }, [project.tasks, project.edges, relations, detail, selectedEdge, plan, onEdgeColorChange]);
 
     function addDrawingPoint(event: PointerEvent<HTMLDivElement>) {
         const active = drawing.current;
@@ -248,7 +252,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             actions.onCreate(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
         }
     }}>
-        <ReactFlow nodes={nodes} nodeTypes={nodeTypes} edges={edges} onNodesChange={onNodesChange}
+        <ReactFlow nodes={nodes} nodeTypes={nodeTypes} edges={edges} edgeTypes={dependencyEdgeTypes} onNodesChange={onNodesChange}
             fitView={fitOnMount.current} fitViewOptions={{ maxZoom: 1 }} minZoom={0.1} maxZoom={4} panOnScroll zoomOnPinch
             zoomOnDoubleClick={false} zoomActivationKeyCode="Control" panActivationKeyCode="Space" deleteKeyCode={null} nodesDraggable={tool === "select"}
             nodesConnectable={tool === "select" || tool === "dependency"}

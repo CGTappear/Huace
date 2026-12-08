@@ -198,15 +198,16 @@ export default function PlanningPage() {
         setAnnotation(null);
     }
 
-    function updateEdge(id: string, changes: Pick<Dependency, "type" | "lag">) {
+    function updateEdge(id: string, changes: Pick<Dependency, "type" | "lag" | "color">) {
         if (!project) return false;
         const edge = project.edges.find(item => edgeId(item) === id);
         if (!edge) return false;
         const next = { ...edge, ...changes };
-        if ((next.type ?? "FS") === (edge.type ?? "FS") && (next.lag ?? 0) === (edge.lag ?? 0)) return true;
+        const scheduleChanged = (next.type ?? "FS") !== (edge.type ?? "FS") || (next.lag ?? 0) !== (edge.lag ?? 0);
+        if (!scheduleChanged && next.color === edge.color) return true;
         const edges = project.edges.map(item => item === edge ? next : item);
         try {
-            if (plan) schedule({ ...project, edges });
+            if (plan && scheduleChanged) schedule({ ...project, edges });
         } catch (error) {
             toast.error(error instanceof Error ? error.message : "无法计算排期。");
             return false;
@@ -289,7 +290,7 @@ export default function PlanningPage() {
 
     return <section className="huace" tabIndex={-1} onKeyDown={event => {
         const target = event.target;
-        if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+        if (target instanceof HTMLElement && (target.matches("input, textarea, select") || target.isContentEditable || target.closest(".huace-edge-menu"))) return;
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
             event.preventDefault();
             if (event.shiftKey) redo(); else undo();
@@ -378,6 +379,7 @@ export default function PlanningPage() {
                 <PlanningCanvas key={project.id} project={project} plan={plan} selected={selected} selectedEdge={selectedEdge} tool={tool} pen={pen} shape={shape} focusRequest={focus}
                     onSelect={id => { setSelected(id); setSelectedEdge(null); setAnnotation(null); }}
                     onSelectEdge={id => { setSelectedEdge(id); if (id) { setSelected(null); setAnnotation(null); } }}
+                    onEdgeColorChange={(id, color) => updateEdge(id, { color })}
                     onCreate={addTask} onMove={(id, position) => edit(value => ({ ...value, positions: { ...value.positions, [id]: position } }))}
                     onRename={(id, title) => updateTask(id, { title })} onConnect={connect} onAnnotate={addAnnotation} onErase={removeAnnotation}
                     onEditAnnotation={id => { setAnnotation(id); setSelected(null); setSelectedEdge(null); }} />

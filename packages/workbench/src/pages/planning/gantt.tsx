@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dependencyKinds, dependencyLabel, edgeId, localDate, statuses, taskLabel, taskProgress, type Project, type Task } from "./model";
+import { dependencyStroke } from "./dependency-edge";
 import { addDays, dayDistance, workCalendar, type schedule } from "./scheduler";
 
 type Props = {
@@ -120,7 +121,7 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
                         const conflict = plan.conflictingEdges.has(id);
                         return <path key={id} d={`M${from} ${y1} C${a} ${y1} ${b} ${y2} ${to} ${y2}`}
                             markerEnd={`url(#${markerId})`} strokeWidth="1.75" strokeDasharray={conflict ? "4 3" : undefined}
-                            stroke={conflict ? "var(--huace-danger)" : plan.criticalEdges.has(id) ? "var(--huace-accent)" : "var(--huace-edge)"} fill="none">
+                            stroke={dependencyStroke(edge.color, conflict, plan.criticalEdges.has(id))} fill="none">
                             <title>{dependencyLabel(edge)} · {relation.name}</title>
                         </path>;
                     })}

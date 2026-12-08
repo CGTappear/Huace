@@ -34,11 +34,15 @@ const task = z.object({
     progress: z.number().int().min(0).max(100).optional(),
     risk: z.string().optional(),
 });
+export const dependencyColors = ["blue", "teal", "green", "amber", "pink", "violet"] as const;
+export type DependencyColor = (typeof dependencyColors)[number];
+
 const edge = z.object({
     source: z.string(),
     target: z.string(),
     type: z.enum(["FS", "SS", "FF", "SF"]).optional(),
     lag: z.number().int().safe().optional(),
+    color: z.enum(dependencyColors).optional(),
 });
 export const shapes = { rectangle: "矩形", ellipse: "椭圆", line: "直线", arrow: "箭头" } as const;
 export type Shape = keyof typeof shapes;

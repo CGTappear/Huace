@@ -139,7 +139,10 @@ test("old records stay valid and WBS hierarchy does not create schedule dependen
     project.tasks[1].progress = 20;
     project.edges[0].type = "SS";
     project.edges[0].lag = 1;
+    const plan = schedule(project);
+    project.edges[0].color = "teal";
     assert.deepEqual(readProject(JSON.parse(JSON.stringify(project))), project);
+    assert.deepEqual(schedule(project), plan);
     project.edges = [];
     assert.equal(schedule(project).dates.get("b")?.start, project.start);
     project.tasks[0].parentId = "b";
