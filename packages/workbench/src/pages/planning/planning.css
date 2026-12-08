@@ -1,0 +1,111 @@
+.huace {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    color: var(--foreground);
+    background: var(--background);
+}
+
+.huace button, .huace select, .huace input:not([type=checkbox], [type=color], [type=range]), .huace textarea {
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 9px;
+    background: var(--background);
+    color: inherit;
+}
+.huace button:not(:disabled) { cursor: pointer; }
+.huace button:disabled { opacity: .38; }
+.huace button:hover:not(:disabled), .huace button[aria-pressed=true] { background: var(--accent); color: var(--accent-foreground); }
+.huace :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.huace-header, .huace-toolbar, .huace-view-header, .huace-header nav, .huace-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.huace-header, .huace-toolbar { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.huace-brand { font-size: 19px; margin-right: 8px; }
+.huace-actions { margin-left: auto; }
+.huace-toolbar label { display: inline-flex; align-items: center; gap: 6px; }
+.huace-editor { display: flex; flex: 1; min-height: 0; }
+.huace-board { position: relative; flex: 1; min-width: 0; }
+.huace-board .react-flow { --xy-background-pattern-color: var(--muted-foreground); }
+.huace-board .react-flow__viewport-portal { pointer-events: none; }
+.huace-board .react-flow__controls-button { color: var(--foreground); background: var(--background); }
+.huace-drawing-layer { position: absolute; z-index: 5; inset: 0; cursor: crosshair; touch-action: none; }
+
+.huace-task {
+    display: grid;
+    gap: 5px;
+    width: 220px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--card-foreground);
+    box-shadow: 0 2px 10px rgb(0 0 0 / .1);
+    overflow-wrap: anywhere;
+}
+.huace-task[data-done=true] { opacity: .65; }
+.huace-task[data-selected=true] { border-color: var(--ring); box-shadow: 0 0 0 2px var(--ring); }
+.huace-task-status, .huace-task small, .huace-view-header span { color: var(--muted-foreground); font-size: 12px; }
+.huace-task .react-flow__handle { width: 12px; height: 12px; background: var(--primary); border-color: var(--background); }
+.huace-ink { position: absolute; overflow: visible; pointer-events: none; }
+.huace-erasable { pointer-events: visiblePainted; cursor: crosshair; }
+.huace .huace-annotation { position: absolute; white-space: pre-wrap; text-align: left; pointer-events: auto; overflow-wrap: anywhere; }
+.huace .huace-note { width: 175px; min-height: 64px; background: #fef3c7; color: #422006; }
+.huace .huace-frame { display: flex; align-items: start; border: 1px dashed var(--muted-foreground); pointer-events: none; background: transparent; }
+.huace .huace-frame > button { pointer-events: auto; }
+.huace .huace-text { background: transparent; border-color: transparent; }
+
+.huace-inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: auto;
+    width: min(295px, 38%);
+    padding: 14px;
+    border-left: 1px solid var(--border);
+    background: var(--background);
+}
+.huace-inspector h2, .huace-week h2 { font-weight: 650; }
+.huace-field { display: grid; gap: 4px; min-width: 0; }
+.huace-field > span { font-size: 12px; color: var(--muted-foreground); }
+.huace-field input, .huace-field select, .huace-field textarea { width: 100%; min-width: 0; }
+.huace-alert, .huace-error, .huace .huace-delete { color: var(--destructive); }
+.huace-alert { padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.huace-view { display: flex; flex: 1; flex-direction: column; gap: 16px; min-height: 0; overflow: auto; padding: 18px; }
+.huace-view-header label { margin-left: auto; }
+.huace-settings { max-width: 520px; }
+.huace-settings fieldset { display: flex; flex-wrap: wrap; gap: 8px; }
+.huace-week { display: grid; gap: 8px; }
+.huace-week-item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px; border-bottom: 1px solid var(--border); }
+.huace-week-item span { font-size: 12px; color: var(--muted-foreground); }
+
+.huace-gantt { display: flex; overflow: auto; min-height: 0; border: 1px solid var(--border); }
+.huace-gantt-labels { position: sticky; left: 0; z-index: 3; display: flex; flex-direction: column; flex: 0 0 165px; background: var(--background); }
+.huace-gantt-labels > * { display: flex; align-items: center; flex-shrink: 0; padding-left: 10px; overflow: hidden; }
+.huace-gantt-labels [data-selected=true] { background: var(--accent); }
+.huace-gantt-grid { position: relative; flex: none; }
+.huace-gantt-tick { position: absolute; top: 0; height: 100%; padding: 6px; border-left: 1px solid var(--border); font-size: 11px; }
+.huace-today { position: absolute; top: 0; bottom: 0; border-left: 2px solid #f43f5e; }
+.huace-gantt-lines { position: absolute; inset: 0; pointer-events: none; }
+.huace-gantt-bar { position: absolute; display: flex; height: 26px; justify-content: space-between; background: #315b8c; color: #fff; border-radius: 5px; touch-action: none; }
+.huace-gantt-bar[data-critical=true] { background: #7438ac; }
+.huace-gantt-bar[data-conflict=true] { box-shadow: inset 0 0 0 2px #f87171; }
+.huace-gantt-bar[data-selected=true] { outline: 2px solid var(--ring); }
+.huace-gantt-bar[data-milestone=true] { background: transparent; color: var(--foreground); }
+.huace .huace-gantt-bar button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; padding: 0 4px; border: 0; border-radius: 0; background: transparent; color: inherit; cursor: grab; }
+.huace .huace-gantt-bar button:hover { background: transparent; color: inherit; }
+.huace-resize { width: 6px; flex-shrink: 0; cursor: ew-resize; }
+
+.huace-gantt-bar[data-done=true] { opacity: .55; }
+
+
+.huace-board[data-detail=title] .huace-task :is(small, .huace-task-status),
+.huace-board[data-detail=block] .huace-task :is(small, strong, .huace-task-status) {
+    visibility: hidden;
+}
+.huace-board[data-detail=block] .huace-task { background: var(--muted); }

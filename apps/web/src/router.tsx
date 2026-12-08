@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { PluginPageView } from "@infinite-canvas/workbench/components/plugins/plugin-contributions";
 import { createBrowserRouter, Outlet } from "react-router-dom";
 
@@ -11,6 +12,8 @@ import CreateHistoryPage from "@infinite-canvas/workbench/pages/create/history";
 import HomePage from "@infinite-canvas/workbench/pages/home";
 import NotFound from "@infinite-canvas/workbench/pages/not-found";
 import PromptsPage from "@infinite-canvas/workbench/pages/prompts";
+
+const PlanningPage = lazy(() => import("@infinite-canvas/workbench/pages/planning"));
 
 export const router = createBrowserRouter([
     {
@@ -27,6 +30,7 @@ export const router = createBrowserRouter([
             { path: "/create", element: <CreatePage /> },
             { path: "/assets", element: <AssetsPage /> },
             { path: "/prompts", element: <PromptsPage /> },
+            { path: "/planning", element: <Suspense fallback={<p role="status" className="p-4">正在加载画策…</p>}><PlanningPage /></Suspense> },
             { path: "/canvas", element: <CanvasPage /> },
             { path: "/canvas/:id", element: <CanvasProjectPage /> },
             { path: "*", element: <NotFound /> },
