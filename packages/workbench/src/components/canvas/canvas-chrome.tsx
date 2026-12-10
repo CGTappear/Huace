@@ -6,7 +6,6 @@ import type { CanvasViewController } from "@workbench/lib/canvas/canvas-view";
 import { bindHostActions } from "@workbench/lib/canvas/host-actions";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
-import { CanvasTopBar } from "./canvas-top-bar";
 import { CanvasZoomControls } from "./canvas-zoom-controls";
 
 const shortcuts = [
@@ -34,7 +33,6 @@ export function CanvasChrome({ session, view }: { session: CanvasSession; view: 
     useLayoutEffect(() => bindHostActions(session, { canvasOpenShortcuts: () => setOpen(true) }), [session]);
 
     return <>
-        <CanvasTopBar canvasScope={view.scope} />
         <CanvasZoomControls session={session} view={view} shortcutsOpen={open} />
         <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Portal>

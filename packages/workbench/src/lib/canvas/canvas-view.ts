@@ -27,10 +27,9 @@ function measureFocusFrame(container: HTMLElement, nodeId: string) {
     const nodeRect = container.querySelector<HTMLElement>(`[data-node-id="${nodeId}"]`)?.getBoundingClientRect();
     const panelRect = container.querySelector<HTMLElement>(`[data-node-id="${nodeId}"] [data-node-panel]`)?.getBoundingClientRect();
     const toolbarRect = document.querySelector<HTMLElement>(`[data-node-toolbar="${nodeId}"]`)?.getBoundingClientRect();
-    const dockRect = document.querySelector<HTMLElement>("[data-canvas-bottom-toolbar]")?.getBoundingClientRect();
     const below = nodeRect && panelRect ? panelRect.bottom - nodeRect.bottom : 0;
     const above = nodeRect && toolbarRect ? nodeRect.top - toolbarRect.top : 0;
-    return { above, below, bottomInset: dockRect && below > 0 ? Math.max(0, container.getBoundingClientRect().bottom - dockRect.top) : 0 };
+    return { above, below };
 }
 
 export function createCanvasView(session: CanvasSession, container: { readonly current: HTMLElement | null }, onHoverNode: (nodeId: string | null) => void, onFocus: () => void): CanvasViewController {
@@ -38,7 +37,7 @@ export function createCanvasView(session: CanvasSession, container: { readonly c
     const controller = new AbortController();
     const signal = AbortSignal.any([session.signal, controller.signal]);
     const scope: ScopeBinding = bindCanvasScope(Object.freeze({ ...workspaceBinding, kind: "project", projectId: session.projectId, signal }), session.signal);
-    let snapshot: CanvasViewSnapshot = Object.freeze({ tool: "pan", miniMapOpen: false });
+    let snapshot: CanvasViewSnapshot = Object.freeze({ tool: "select", miniMapOpen: false });
     const listeners = new Set<() => void>();
     let hover: { owner: object; nodeId: string } | null = null;
     let animation: { nodeId: string; controller: AbortController } | null = null;

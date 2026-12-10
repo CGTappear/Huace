@@ -378,7 +378,7 @@ export function createCanvasStore(projects: StorageAdapter["projects"], preferen
                 if (externalChanges.has(id)) void refreshExternal(id);
             });
         },
-        createProject(title = "未命名画布") { return get().importProject({ title }); },
+        createProject(title = "未命名画布") { return get().importProject({ title, backgroundMode: "blank" }); },
         importProject(source) {
             const now = new Date().toISOString();
             const project: CanvasProject = { ...initialPreferences, connections: [], title: "导入画布", createdAt: now, ...source, nodes: (source.nodes ?? []).map(cloneNodeForCopy), schemaVersion: 1, id: nanoid(), updatedAt: now };

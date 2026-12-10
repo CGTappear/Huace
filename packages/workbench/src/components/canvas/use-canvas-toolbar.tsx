@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
-import { Hand, LocateFixed, MousePointer2, Palette, Puzzle, Redo2, Trash2, Undo2, Upload } from "lucide-react";
+import { Hand, LocateFixed, MousePointer2, Palette, Puzzle, Redo2, Shapes, Trash2, Undo2, Upload } from "lucide-react";
 import type { PluginMenu, PluginMenuItem } from "@infinite-canvas/plugin-sdk";
 import { canvasDeleteNodes, canvasFocusNode, canvasRedo, canvasUndo, commands, menus, panels } from "@infinite-canvas/plugin-sdk/builtin";
 import { PluginError } from "@infinite-canvas/shared/plugins";
@@ -11,6 +11,8 @@ import { getNodePluginId, listNodeDefinitions } from "@workbench/lib/canvas/node
 import { builtinPlugin } from "@workbench/lib/plugins/registry";
 import { hostActions } from "@workbench/lib/canvas/host-actions";
 import { getPluginContributions } from "@workbench/lib/plugins/runtime";
+
+import { useCanvasSidePanelStore } from "@workbench/stores/use-canvas-side-panel-store";
 
 export type CanvasToolbarPanel = "appearance" | "extensions" | null;
 
@@ -42,7 +44,13 @@ export function registerCanvasToolbar(session: CanvasSession, view: CanvasViewCo
                 reportError(text);
             };
             const defaults: PluginMenuItem[] = [
-                { id: "builtin:tool", type: "action", title: tool === "select" ? "选择" : "移动", active: true, icon: tool === "select" ? <MousePointer2 /> : <Hand />, run: () => view.setTool(view.getSnapshot().tool === "select" ? "pan" : "select") },
+                { id: "builtin:tool", type: "action", title: "选择", active: tool === "select", icon: <MousePointer2 />, run: () => view.setTool("select") },
+                { id: "builtin:pan", type: "action", title: "移动画布", active: tool === "pan", icon: <Hand />, run: () => view.setTool("pan") },
+                { id: "builtin:shapes", type: "action", title: "流程图形状", icon: <Shapes />, run: () => {
+                    useCanvasSidePanelStore.setState({ selectedTab: "builtin:shapes" });
+                    useCanvasSidePanelStore.getState().openPanel();
+                } },
+                { id: "builtin:history:separator", type: "separator" },
                 { id: "builtin:undo", type: "action", title: "撤销", disabled: !snapshot.canUndo, icon: <Undo2 />, run: () => ctx.commands.execute(canvasUndo, undefined, options).catch((error) => failed(error, "暂时无法撤销，请重试。")) },
                 { id: "builtin:redo", type: "action", title: "重做", disabled: !snapshot.canRedo, icon: <Redo2 />, run: () => ctx.commands.execute(canvasRedo, undefined, options).catch((error) => failed(error, "暂时无法重做，请重试。")) },
                 { id: "builtin:focus", type: "action", title: "居中聚焦", disabled: !snapshot.selection.nodeIds.length, icon: <LocateFixed />, run: () => {
