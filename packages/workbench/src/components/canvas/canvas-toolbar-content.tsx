@@ -26,7 +26,7 @@ export function CanvasToolbarContent({ target, items: defaults, showLabels }: { 
             <TooltipTrigger asChild data-canvas-no-zoom>
                 {item.disabled ? <span role="button" tabIndex={0} aria-disabled aria-label={item.tooltip ?? item.title} aria-pressed={item.active} className="inline-flex shrink-0 cursor-not-allowed rounded-lg">{button}</span> : button}
             </TooltipTrigger>
-            <TooltipContent side="top" className="z-[1100]" data-canvas-no-zoom>{item.tooltip ?? item.title}</TooltipContent>
+            <TooltipContent side={target.location === "canvas.toolbar" ? "bottom" : "top"} className="z-[1100]" data-canvas-no-zoom>{item.tooltip ?? item.title}</TooltipContent>
         </Tooltip>;
     })}</TooltipProvider>;
 }

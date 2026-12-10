@@ -93,3 +93,58 @@ test("work scheduled on Sunday is included only when it falls inside the configu
     assert.equal(weeklyTasks({ ...project, weekStart: 0 }, result, "2026-12-07")[0].day, "2026-12-06");
     assert.deepEqual(weeklyTasks(project, result, "2026-12-07")[0].labels, ["逾期"]);
 });
+
+test("dependency types constrain the correct endpoints using the project work calendar", () => {
+    const project = example();
+    project.start = "2026-12-09";
+    project.holidays = ["2026-12-11"];
+    project.tasks[0].estimate = 3; // Wed, Thu, then Mon after the holiday and weekend.
+    project.tasks[1].estimate = 2;
+    const cases = [
+        { type: "FS", lag: 0, start: "2026-12-15", end: "2026-12-16", endpoint: "start", limit: "2026-12-15" },
+        { type: "FS", lag: -1, start: "2026-12-14", end: "2026-12-15", endpoint: "start", limit: "2026-12-14" },
+        { type: "SS", lag: 2, start: "2026-12-14", end: "2026-12-15", endpoint: "start", limit: "2026-12-14" },
+        { type: "FF", lag: 1, start: "2026-12-14", end: "2026-12-15", endpoint: "end", limit: "2026-12-15" },
+        { type: "SF", lag: 3, start: "2026-12-14", end: "2026-12-15", endpoint: "end", limit: "2026-12-15" },
+    ] as const;
+    for (const { type, lag, start, end, endpoint, limit } of cases) {
+        project.edges = [{ source: "a", target: "b", type, lag }];
+        const result = schedule(project);
+        assert.equal(result.dates.get("b")?.start, start, type);
+        assert.equal(result.dates.get("b")?.end, end, type);
+        assert.deepEqual(result.constraints.get(edgeId(project.edges[0])), { date: limit, target: endpoint }, type);
+        assert.ok(result.criticalEdges.has(edgeId(project.edges[0])), type);
+    }
+});
+
+test("finish constraints check the locked finish independently of the locked start", () => {
+    const project = example();
+    project.tasks[0].estimate = 4;
+    Object.assign(project.tasks[1], { pinnedStart: "2026-12-08", pinnedEnd: "2026-12-09", estimate: 2 });
+    project.edges = [{ source: "a", target: "b", type: "FF" }];
+    const result = schedule(project);
+    assert.ok(result.conflictingEdges.has(edgeId(project.edges[0])));
+    assert.match(result.dates.get("b")!.conflicts[0], /FF 要求完成不早于 2026-12-10/);
+    assert.equal(result.dates.get("b")!.end, "2026-12-09");
+});
+
+test("old records stay valid and WBS hierarchy does not create schedule dependencies", () => {
+    const legacy = example();
+    const project = readProject(JSON.parse(JSON.stringify(legacy)));
+    assert.equal(project.edges[0].type, undefined);
+    assert.equal(schedule(project).dates.get("b")?.start, "2026-12-08");
+    project.tasks[1].parentId = "a";
+    project.tasks[1].wbs = "1.2";
+    project.tasks[1].department = "测试";
+    project.tasks[1].progress = 20;
+    project.edges[0].type = "SS";
+    project.edges[0].lag = 1;
+    const plan = schedule(project);
+    project.edges[0].color = "teal";
+    assert.deepEqual(readProject(JSON.parse(JSON.stringify(project))), project);
+    assert.deepEqual(schedule(project), plan);
+    project.edges = [];
+    assert.equal(schedule(project).dates.get("b")?.start, project.start);
+    project.tasks[0].parentId = "b";
+    assert.throws(() => readProject(project), /父级关系不能形成循环/);
+});

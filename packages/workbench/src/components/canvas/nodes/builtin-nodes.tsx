@@ -7,6 +7,7 @@ import type { CanvasNodeDefinition, CanvasNodeResource, ReadonlyCanvasNode } fro
 import { canvasApply, nodeResources, nodeTools } from "@infinite-canvas/plugin-sdk/builtin";
 import { hostActions, runNodeCommand } from "@workbench/lib/canvas/host-actions";
 import { builtinPlugin } from "@workbench/lib/plugins/registry";
+import { diagramNodeDefinitions } from "./diagram-shapes";
 import { TextContent } from "./text";
 import { ImageContent } from "./image";
 import { MediaContent } from "./media";
@@ -33,7 +34,7 @@ let registered = false;
 export function registerBuiltinNodes() {
     if (registered) return;
     registered = true;
-    registerNodeDefinitions(BUILTIN_DEFINITIONS);
+    registerNodeDefinitions([...BUILTIN_DEFINITIONS, ...diagramNodeDefinitions]);
     registerBuiltinImageTools();
     registerBuiltinMediaTools();
     registerBuiltinNodeTools();

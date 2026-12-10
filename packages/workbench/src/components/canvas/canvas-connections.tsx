@@ -1,9 +1,10 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
+import { useId, type MouseEvent as ReactMouseEvent } from "react";
 
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import type { CanvasConnection, CanvasNodeData, Position } from "@infinite-canvas/shared/canvas/schema/canvas";
 import type { ConnectionHandle } from "@workbench/types/canvas";
+import { diagramShapes } from "./nodes/diagram-shapes";
 
 export function ConnectionPath({
     connection,
@@ -21,6 +22,9 @@ export function ConnectionPath({
     onContextMenu?: (event: ReactMouseEvent<SVGPathElement>) => void;
 }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
+    const arrowId = useId();
+    const diagramConnection = diagramShapes.some(({ type }) => type === from.type || type === to.type);
+    const stroke = active ? theme.node.activeStroke : theme.node.muted;
     const startX = from.position.x + from.width;
     const startY = from.position.y + from.height / 2;
     const endX = to.position.x;
@@ -31,6 +35,9 @@ export function ConnectionPath({
 
     return (
         <g>
+            {diagramConnection && <marker id={arrowId} markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+                <path d="M 0 0 L 8 4 L 0 8 Z" fill={stroke} />
+            </marker>}
             <path
                 data-connection-id={connection.id}
                 d={pathD}
@@ -50,7 +57,8 @@ export function ConnectionPath({
             />
             <path
                 d={pathD}
-                stroke={active ? theme.node.activeStroke : theme.node.muted}
+                stroke={stroke}
+                markerEnd={diagramConnection ? `url(#${arrowId})` : undefined}
                 strokeWidth={active ? 3 : 2}
                 strokeOpacity={active ? 1 : 0.82}
                 fill="none"

@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { edgeId, localDate, statuses, type Project, type Task } from "./model";
+import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { dependencyKinds, dependencyLabel, edgeId, localDate, statuses, taskLabel, taskProgress, type Project, type Task } from "./model";
+import { dependencyStroke } from "./dependency-edge";
 import { addDays, dayDistance, workCalendar, type schedule } from "./scheduler";
 
 type Props = {
@@ -11,14 +12,34 @@ type Props = {
 };
 
 export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
-    const [zoom, setZoom] = useState("week");
+    const markerId = useId();
+    const outline = useMemo(() => {
+        const children = new Map<string | undefined, Task[]>();
+        for (const task of project.tasks) {
+            const list = children.get(task.parentId) ?? [];
+            list.push(task);
+            children.set(task.parentId, list);
+        }
+        const ordered: { task: Task; depth: number }[] = [];
+        const pending = (children.get(undefined) ?? []).map(task => ({ task, depth: 0 })).reverse();
+        while (pending.length) {
+            const row = pending.pop()!;
+            ordered.push(row);
+            const nested = children.get(row.task.id) ?? [];
+            for (let i = nested.length - 1; i >= 0; i--) pending.push({ task: nested[i], depth: row.depth + 1 });
+        }
+        return ordered;
+    }, [project.tasks]);
+    const [zoom, setZoom] = useState<"day" | "week" | "month">("week");
     const [drag, setDrag] = useState<{ id: string; days: number; mode: "move" | "start" | "end" }>();
     const origin = useRef(0);
     const displayed = [...plan.dates.values()];
     const first = displayed.reduce((start, item) => item.start < start ? item.start : start, project.start);
-    const last = displayed.reduce((end, item) => item.end > end ? item.end : end, addDays(first, 6));
+    const visibleDays = { day: 14, week: 28, month: 84 }[zoom];
+    const distanceToLastDate = dayDistance(first, "9999-12-31");
+    const last = displayed.reduce((end, item) => item.end > end ? item.end : end, addDays(first, Math.min(visibleDays - 1, distanceToLastDate)));
     const days = dayDistance(first, last) + 1;
-    const daySize = { day: 48, week: 24, month: 10 }[zoom] ?? 24;
+    const daySize = { day: 48, week: 24, month: 10 }[zoom];
     const interval = Math.max(zoom === "week" ? 7 : 1, Math.ceil(days / 1000));
     const ticks: { date: string; offset: number }[] = [];
     for (let offset = 0; offset < days;) {
@@ -31,9 +52,9 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
         } else offset += interval;
     }
     const calendar = workCalendar(project);
-    const rows = new Map(project.tasks.map((task, index) => [task.id, index]));
-    const rowHeight = 42;
-    const header = 36;
+    const rows = new Map(outline.map(({ task }, index) => [task.id, index]));
+    const rowHeight = 52;
+    const header = 40;
     const x = (date: string) => dayDistance(first, date) * daySize;
     const todayDate = localDate();
 
@@ -65,15 +86,18 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
         <div className="huace-view-header">
             <strong>甘特图</strong>
             {plan.finish && <span>预计完工 {plan.finish}</span>}
-            <label>缩放 <select value={zoom} onChange={event => setZoom(event.target.value)}>
+            <label>缩放 <select value={zoom} onChange={event => setZoom(event.target.value as typeof zoom)}>
                 <option value="day">日</option><option value="week">周</option><option value="month">月</option>
             </select></label>
         </div>
         {project.tasks.length === 0 ? <p>在画布中创建任务后，排期将在这里显示。</p> : <div className="huace-gantt">
             <div className="huace-gantt-labels">
                 <div style={{ height: header }}>任务</div>
-                {project.tasks.map(task => <button key={task.id} type="button" style={{ height: rowHeight }}
-                    data-selected={task.id === selected} title={`${task.title} · ${statuses[task.status]}`} onClick={() => onLocate(task.id)}>{task.title} · {statuses[task.status]}</button>)}
+                {outline.map(({ task, depth }) => <button key={task.id} type="button" style={{ height: rowHeight, paddingInlineStart: 12 + Math.min(depth, 6) * 13 }}
+                    data-selected={task.id === selected} title={taskLabel(task)} onClick={() => onLocate(task.id)}>
+                    <strong>{taskLabel(task)}</strong>
+                    <small>{[statuses[task.status], task.department, task.assignee, `${taskProgress(task)}%`].filter(Boolean).join(" · ")}</small>
+                </button>)}
             </div>
             <div className="huace-gantt-grid" style={{ width: days * daySize, height: header + rows.size * rowHeight }}>
                 {ticks.map(({ date, offset }, index) => <div key={date} className="huace-gantt-tick"
@@ -82,25 +106,34 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
                 </div>)}
                 {todayDate >= first && todayDate <= last && <div className="huace-today" style={{ left: x(todayDate) + daySize / 2 }} title="今天" />}
                 <svg className="huace-gantt-lines" aria-hidden="true" width="100%" height="100%">
+                    <defs><marker id={markerId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+                        <path d="M0 0 L7 3.5 L0 7 Z" fill="context-stroke" />
+                    </marker></defs>
                     {project.edges.map(edge => {
                         const id = edgeId(edge);
-                        const from = x(range(edge.source).end) + daySize;
-                        const to = x(range(edge.target).start);
-                        const y1 = header + (rows.get(edge.source)! + 0.5) * rowHeight;
-                        const y2 = header + (rows.get(edge.target)! + 0.5) * rowHeight;
-                        const turn = from + 8;
-                        return <path key={id} d={`M${from} ${y1} H${turn} V${y2} H${to} m-4 -4 l4 4 -4 4`}
-                            stroke={plan.conflictingEdges.has(id) ? "#ef4444" : plan.criticalEdges.has(id) ? "#a855f7" : "#64748b"} fill="none" />;
+                        const relation = dependencyKinds[edge.type ?? "FS"];
+                        const from = x(range(edge.source)[relation.source]) + (relation.source === "end" ? daySize : 0);
+                        const to = x(range(edge.target)[relation.target]) + (relation.target === "end" ? daySize : 0);
+                        const y1 = header + rows.get(edge.source)! * rowHeight + 26;
+                        const y2 = header + rows.get(edge.target)! * rowHeight + 26;
+                        const a = relation.source === "end" ? from + 19 : from - 19;
+                        const b = relation.target === "end" ? to + 19 : to - 19;
+                        const conflict = plan.conflictingEdges.has(id);
+                        return <path key={id} d={`M${from} ${y1} C${a} ${y1} ${b} ${y2} ${to} ${y2}`}
+                            markerEnd={`url(#${markerId})`} strokeWidth="1.75" strokeDasharray={conflict ? "4 3" : undefined}
+                            stroke={dependencyStroke(edge.color, conflict, plan.criticalEdges.has(id))} fill="none">
+                            <title>{dependencyLabel(edge)} · {relation.name}</title>
+                        </path>;
                     })}
                 </svg>
-                {project.tasks.map((task, index) => {
+                {outline.map(({ task }, index) => {
                     const date = range(task.id);
                     const left = x(date.start);
                     const width = Math.max(daySize, x(date.end) - left + daySize);
                     return <div key={task.id} className="huace-gantt-bar" data-critical={plan.critical.has(task.id)}
                         data-conflict={Boolean(date.conflicts.length)} data-milestone={!task.estimate}
                         data-selected={selected === task.id} data-done={task.status === "done"}
-                        style={{ left, top: header + index * rowHeight + 8, width }}
+                        style={{ left, top: header + index * rowHeight + 13, width, "--huace-gantt-progress": `${taskProgress(task)}%` } as CSSProperties}
                         onPointerDown={event => {
                             if (event.button !== 0) return;
                             origin.current = event.clientX;

@@ -31,15 +31,12 @@ export function CanvasToolbar({ session, view }: { session: CanvasSession; view:
     const theme = canvasThemes[colorTheme];
     const [panel, setPanel] = useState<CanvasToolbarPanel>(null);
     const panelRef = useRef<CanvasToolbarPanel>(null);
-    const [panelX, setPanelX] = useState(0);
     const setToolbarPanel = useCallback((next: CanvasToolbarPanel) => {
         if (next && view.scope.signal.aborted) return;
         panelRef.current = next;
-        if (next) setPanelX(getPanelX(rootRef.current, `builtin:${next}`));
         setPanel(next);
     }, [view]);
     useCanvasToolbar(session, view, () => panelRef.current, setToolbarPanel);
-    const dockStyle = { background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item, boxShadow: colorTheme === "dark" ? "0 18px 45px rgba(0,0,0,.32)" : "0 16px 40px rgba(28,25,23,.12)" };
     const failed = (error: unknown) => {
         console.error("[canvas] preferences", error);
         if (!view.scope.signal.aborted && !(error instanceof PluginError && ["PLUGIN_INACTIVE", "PLUGIN_SCOPE_CLOSED", "PLUGIN_PROJECT_CHANGED"].includes(error.code))) toast.error("暂时无法保存画布外观，请重试。", workbenchMessageOptions.error);
@@ -53,22 +50,32 @@ export function CanvasToolbar({ session, view }: { session: CanvasSession; view:
                 setToolbarPanel(null);
             }
         };
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape") return;
+            rootRef.current?.querySelector<HTMLElement>(`[data-canvas-action="builtin:${panel}"]`)?.focus();
+            setToolbarPanel(null);
+        };
         document.addEventListener("pointerdown", handlePointerDown, true);
-        return () => document.removeEventListener("pointerdown", handlePointerDown, true);
+        rootRef.current?.addEventListener("keydown", handleKeyDown);
+        const root = rootRef.current;
+        return () => {
+            document.removeEventListener("pointerdown", handlePointerDown, true);
+            root?.removeEventListener("keydown", handleKeyDown);
+        };
     }, [panel, setToolbarPanel]);
 
     if (!project) return null;
 
     return (
-        <div ref={rootRef} className="pointer-events-none absolute bottom-5 z-50 flex justify-center" style={{ left: 300, right: 16 }} data-canvas-bottom-toolbar>
-            <div className="thin-scrollbar pointer-events-auto flex h-14 max-w-full items-center gap-1 overflow-x-auto rounded-xl border px-2 shadow-lg backdrop-blur [&>*]:shrink-0" style={dockStyle}>
+        <div ref={rootRef} className="relative min-w-0 max-w-full">
+            <div role="group" aria-label="绘图工具" className="thin-scrollbar flex max-w-full items-center gap-0.5 overflow-x-auto px-1 [&>*]:shrink-0">
                 <CanvasToolbarContent target={{ location: "canvas.toolbar" }} items={[]} showLabels={false} />
             </div>
 
             {panel === "extensions" ? (
                 <div
-                    className="thin-scrollbar pointer-events-auto absolute bottom-[72px] z-30 max-h-[50vh] w-[240px] -translate-x-1/2 overflow-y-auto rounded-xl border p-2 shadow-xl backdrop-blur"
-                    style={{ left: panelX || "50%", background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
+                    className="thin-scrollbar pointer-events-auto absolute left-1/2 top-full z-30 mt-2 max-h-[50vh] w-[240px] -translate-x-1/2 overflow-y-auto rounded-xl border p-2 shadow-xl backdrop-blur"
+                    style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
                 >
                     <CanvasMenuContent
                         title="扩展节点与工具"
@@ -81,8 +88,8 @@ export function CanvasToolbar({ session, view }: { session: CanvasSession; view:
 
             {panel === "appearance" ? (
                 <div
-                    className="pointer-events-auto absolute bottom-[72px] z-30 w-[248px] -translate-x-1/2 rounded-xl border p-2.5 shadow-xl backdrop-blur"
-                    style={{ left: panelX || "50%", background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
+                    className="pointer-events-auto absolute left-1/2 top-full z-30 mt-2 w-[248px] -translate-x-1/2 rounded-xl border p-2.5 shadow-xl backdrop-blur"
+                    style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.item }}
                 >
                     <div className="px-1 pb-2 text-sm font-medium opacity-65">画布外观</div>
                     <div className="px-1 pb-1.5 text-[11px] font-medium opacity-50">主题模式</div>
@@ -141,11 +148,4 @@ function CanvasThemeButton({ targetTheme, signal, children }: { targetTheme: Can
             {children}
         </AnimatedThemeToggler>
     );
-}
-
-function getPanelX(root: HTMLDivElement | null, id: string) {
-    const target = root?.querySelector<HTMLElement>(`[data-canvas-action="${id}"]`);
-    if (!root || !target) return 0;
-    const box = target.getBoundingClientRect();
-    return box.left - root.getBoundingClientRect().left + box.width / 2;
 }

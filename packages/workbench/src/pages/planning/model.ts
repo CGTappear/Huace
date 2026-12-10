@@ -5,6 +5,15 @@ const point = z.object({ x: z.number().finite(), y: z.number().finite() });
 export const statuses = { todo: "待办", active: "进行中", done: "已完成", blocked: "阻塞" } as const;
 export const priorities = { high: "高", normal: "中", low: "低" } as const;
 
+export const taskKinds = { stage: "阶段", package: "工作包", task: "任务", milestone: "里程碑" } as const;
+export const dependencyKinds = {
+    FS: { name: "完成后开始", source: "end", target: "start" },
+    SS: { name: "开始后开始", source: "start", target: "start" },
+    FF: { name: "完成后完成", source: "end", target: "end" },
+    SF: { name: "开始后完成", source: "start", target: "end" },
+} as const;
+export type DependencyKind = keyof typeof dependencyKinds;
+
 const task = z.object({
     id: z.string().min(1),
     title: z.string(),
@@ -18,8 +27,23 @@ const task = z.object({
     tags: z.array(z.string()),
     notes: z.string(),
     frameId: z.string().optional(),
+    wbs: z.string().optional(),
+    kind: z.enum(["stage", "package", "task", "milestone"]).optional(),
+    parentId: z.string().optional(),
+    department: z.string().optional(),
+    progress: z.number().int().min(0).max(100).optional(),
+    risk: z.string().optional(),
 });
-const edge = z.object({ source: z.string(), target: z.string() });
+export const dependencyColors = ["blue", "teal", "green", "amber", "pink", "violet"] as const;
+export type DependencyColor = (typeof dependencyColors)[number];
+
+const edge = z.object({
+    source: z.string(),
+    target: z.string(),
+    type: z.enum(["FS", "SS", "FF", "SF"]).optional(),
+    lag: z.number().int().safe().optional(),
+    color: z.enum(dependencyColors).optional(),
+});
 export const shapes = { rectangle: "矩形", ellipse: "椭圆", line: "直线", arrow: "箭头" } as const;
 export type Shape = keyof typeof shapes;
 
@@ -72,6 +96,35 @@ export function newTask(): Task {
     };
 }
 
+export function taskKind(task: Task) {
+    return task.kind ?? (task.estimate === 0 ? "milestone" : "task");
+}
+
+export function taskProgress(task: Task) {
+    return task.status === "done" ? 100 : task.progress ?? 0;
+}
+
+export function taskLabel(task: Task) {
+    return [task.wbs, task.title || "未命名任务"].filter(Boolean).join(" · ");
+}
+
+export function dependencyLabel(edge: Dependency) {
+    const type = edge.type ?? "FS";
+    const lag = edge.lag ?? 0;
+    return lag ? `${type} ${lag > 0 ? "+" : ""}${lag} 工作日` : type;
+}
+
+export function parentError(id: string, parentId: string, parents: ReadonlyMap<string, string | undefined>) {
+    if (!parents.has(parentId)) return "找不到父级任务。";
+    const visited = new Set([id]);
+    let current: string | undefined = parentId;
+    while (current) {
+        if (visited.has(current)) return "父级关系不能形成循环。";
+        visited.add(current);
+        current = parents.get(current);
+    }
+}
+
 export function edgeId({ source, target }: Dependency) {
     return JSON.stringify([source, target]);
 }
@@ -102,6 +155,15 @@ export function readProject(value: unknown): Project {
     const ids = new Set(project.tasks.map(task => task.id));
     if (ids.size !== project.tasks.length || project.tasks.some(task => !Object.hasOwn(project.positions, task.id))) {
         throw new Error("任务 ID 重复或缺少画布位置。");
+    }
+    const parents = new Map(project.tasks.map(task => [task.id, task.parentId]));
+    const codes = new Set<string>();
+    for (const task of project.tasks) {
+        if (task.wbs && codes.has(task.wbs)) throw new Error("WBS 编码重复。");
+        if (task.wbs) codes.add(task.wbs);
+        const error = task.parentId && parentError(task.id, task.parentId, parents);
+        if (error) throw new Error(error);
+        if (task.kind === "milestone" && task.estimate !== 0) throw new Error("里程碑工期必须为零。");
     }
     if (new Set(project.annotations.map(item => item.id)).size !== project.annotations.length) throw new Error("标注 ID 重复。");
     const edges: Dependency[] = [];
