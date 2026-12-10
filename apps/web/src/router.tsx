@@ -31,6 +31,7 @@ export const router = createBrowserRouter([
             { path: "/assets", element: <AssetsPage /> },
             { path: "/prompts", element: <PromptsPage /> },
             { path: "/planning", element: <Suspense fallback={<p role="status" className="p-4">正在加载画策…</p>}><PlanningPage /></Suspense> },
+            { path: "/project-tasks", element: <Suspense fallback={<p role="status" className="p-4">正在加载项目任务…</p>}><PlanningPage excel /></Suspense> },
             { path: "/canvas", element: <CanvasPage /> },
             { path: "/canvas/:id", element: <CanvasProjectPage /> },
             { path: "*", element: <NotFound /> },
