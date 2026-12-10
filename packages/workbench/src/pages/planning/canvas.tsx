@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
-    Background, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
+    Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
     ViewportPortal, useReactFlow, useViewportStore, type Connection, type Node, type NodeProps, type OnNodesChange,
 } from "@xyflow/react";
 import { ArrowRight, CalendarDays, Diamond, GitBranch, TriangleAlert, UserRound } from "lucide-react";
@@ -247,7 +247,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
         return <path key={item.id} {...props} d={`M ${start.x} ${start.y} L ${end.x} ${end.y}${head}`} />;
     }
 
-    return <div className="huace-board" data-tool={tool} data-detail={detail} style={{ background: theme.canvas.background }} onDoubleClick={event => {
+    return <div className="huace-board" data-tool={tool} data-detail={detail} style={{ background: mode === "dark" ? theme.canvas.background : "#fff" }} onDoubleClick={event => {
         if (tool === "select" && event.target instanceof Element && event.target.matches(".react-flow__pane")) {
             actions.onCreate(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
         }
@@ -263,7 +263,6 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             onNodeDrag={(_, node) => setDrag({ id: node.id, position: node.position })}
             onNodeDragStop={(_, node) => { actions.onMove(node.id, node.position); setDrag(undefined); }}
             onPaneClick={() => { actions.onSelect(null); actions.onSelectEdge(null); }}>
-            <Background gap={24} color={theme.canvas.dot} />
             <Controls position="bottom-left" />
             <ViewportPortal>
                 <svg className="huace-ink" aria-hidden="true">

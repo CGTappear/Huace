@@ -29,7 +29,6 @@
 .huace-toolbar label { display: inline-flex; align-items: center; gap: 6px; }
 .huace-editor { display: flex; flex: 1; min-height: 0; }
 .huace-board { position: relative; flex: 1; min-width: 0; }
-.huace-board .react-flow { --xy-background-pattern-color: var(--muted-foreground); }
 .huace-board .react-flow__viewport-portal { pointer-events: none; }
 .huace-board .react-flow__controls-button { color: var(--foreground); background: var(--background); }
 .huace-drawing-layer { position: absolute; z-index: 5; inset: 0; cursor: crosshair; touch-action: none; }
