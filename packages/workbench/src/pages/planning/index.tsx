@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { Link } from "react-router-dom";
+import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import localforage from "localforage";
 import { toast } from "sonner";
 import {
@@ -24,7 +26,7 @@ type StoredWorkspace = Workspace & { revision?: string };
 type History = { past: Workspace[]; current: Workspace; future: Workspace[] };
 const makeHistory = (current: Workspace): History => ({ past: [], current, future: [] });
 
-export default function PlanningPage() {
+export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     const [history, setHistory] = useState<History>();
     const [loadError, setLoadError] = useState(false);
     const [saveError, setSaveError] = useState("");
@@ -39,6 +41,11 @@ export default function PlanningPage() {
     const [annotation, setAnnotation] = useState<string | null>(null);
     const [focus, setFocus] = useState<{ id: string } | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
+    const [excelBusy, setExcelBusy] = useState(false);
+    const [excelMessage, setExcelMessage] = useState("");
+    const [excelError, setExcelError] = useState("");
+    const [exportSelection, setExportSelection] = useState("");
+    const excelInput = useRef<HTMLInputElement>(null);
     const taskClipboard = useRef<{ task: Task; position: { x: number; y: number } }>(null);
     const current = history?.current;
     const project = current?.projects.find(item => item.id === current.active);
@@ -273,7 +280,93 @@ export default function PlanningPage() {
         }
     }
 
+    async function importExcel(event: ChangeEvent<HTMLInputElement>) {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file || excelBusy) return;
+        setExcelBusy(true);
+        setExcelMessage("");
+        setExcelError("");
+        try {
+            const { readTasksExcel } = await import("./excel");
+            const { projects, unlinkedParents } = await readTasksExcel(await file.arrayBuffer());
+            commit(workspace => ({ projects: [...workspace.projects, ...projects], active: projects[0].id }));
+            resetSelection();
+            setView("canvas");
+            setExportSelection("");
+            const count = projects.reduce((total, item) => total + item.tasks.length, 0);
+            const warning = unlinkedParents ? ` ${unlinkedParents} 条父记录未能关联，原值已保留。` : "";
+            setExcelMessage(`已导入 ${projects.length} 个项目、${count} 项任务。${warning}`);
+        } catch (error) {
+            setExcelError(`导入失败：${error instanceof Error ? error.message : "无法读取 Excel 工作簿。"}`);
+        } finally {
+            setExcelBusy(false);
+        }
+    }
+
+    async function exportExcel(projects: Project[]) {
+        setExcelBusy(true);
+        setExcelError("");
+        try {
+            const { writeTasksExcel } = await import("./excel");
+            const buffer = await writeTasksExcel(projects);
+            const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+            const { saveAs } = await import("file-saver");
+            saveAs(blob, "项目与任务管理.xlsx");
+        } catch (error) {
+            setExcelError(`导出失败：${error instanceof Error ? error.message : "无法生成 Excel 工作簿。"}`);
+        } finally {
+            setExcelBusy(false);
+        }
+    }
+
     if (!project || !current || !history) return <p className="huace-view" role="status">{loadError ? "无法读取本地项目。请检查浏览器的存储权限后重新加载。" : "正在读取项目…"}</p>;
+    if (excel) {
+        const exportable = current.projects.filter(item => item.tasks.length > 0);
+        const selectedId = exportable.some(item => item.id === exportSelection) ? exportSelection : "";
+        const output = selectedId ? exportable.filter(item => item.id === selectedId) : exportable;
+        return <section className="h-full overflow-auto bg-background p-6 text-foreground sm:p-8" aria-labelledby="project-tasks-title">
+            <div className="mx-auto max-w-3xl space-y-6">
+                <h1 id="project-tasks-title" className="text-2xl font-semibold">项目任务</h1>
+                {saveError && <p className="text-sm text-destructive" role="alert">{saveError}</p>}
+                {excelError && <p className="text-sm text-destructive" role="alert">{excelError}</p>}
+                <section className="space-y-4 rounded-lg border border-border p-5" aria-labelledby="import-tasks-title">
+                    <div className="space-y-1">
+                        <h2 id="import-tasks-title" className="font-medium">导入 Excel</h2>
+                        <p className="text-sm text-muted-foreground">选择《项目与任务管理》格式的 .xlsx 文件。任务按「所属项目」分组，每次导入都会创建新项目。</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Button type="button" disabled={excelBusy} onClick={() => excelInput.current?.click()}>
+                            <Upload size={16} />选择 Excel 文件
+                        </Button>
+                        <Button asChild variant="outline"><Link to="/planning">打开画策</Link></Button>
+                        <input ref={excelInput} hidden type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={importExcel} />
+                    </div>
+                    <p role="status" className="text-sm text-muted-foreground">{excelBusy ? "正在处理 Excel…" : excelMessage}</p>
+                </section>
+                <section className="space-y-4 rounded-lg border border-border p-5" aria-labelledby="export-tasks-title">
+                    <div className="space-y-1">
+                        <h2 id="export-tasks-title" className="font-medium">导出 Excel</h2>
+                        <p className="text-sm text-muted-foreground">按「✅ 任务」工作表的 18 列导出，可选单个项目或全部项目。</p>
+                    </div>
+                    <div className="flex flex-wrap items-end gap-3">
+                        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+                            导出范围
+                            <select className="h-9 rounded-md border border-input bg-background px-2" value={selectedId} disabled={excelBusy || !exportable.length}
+                                onChange={event => setExportSelection(event.target.value)}>
+                                <option value="">全部项目</option>
+                                {exportable.map(item => <option key={item.id} value={item.id}>{item.title}（{item.tasks.length} 项）</option>)}
+                            </select>
+                        </label>
+                        <Button type="button" variant="outline" disabled={excelBusy || !output.length} onClick={() => void exportExcel(output)}>
+                            <Download size={16} />下载 Excel
+                        </Button>
+                    </div>
+                    {!exportable.length && <p className="text-sm text-muted-foreground">暂无可导出的任务。</p>}
+                </section>
+            </div>
+        </section>;
+    }
     const task = project.tasks.find(item => item.id === selected);
     const chosenAnnotation = project.annotations.find(item => item.id === annotation);
     const edge = project.edges.find(item => edgeId(item) === selectedEdge);

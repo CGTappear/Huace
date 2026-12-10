@@ -33,6 +33,11 @@ const task = z.object({
     department: z.string().optional(),
     progress: z.number().int().min(0).max(100).optional(),
     risk: z.string().optional(),
+    excel: z.object({
+        cells: z.record(z.union([z.string(), z.number().finite(), z.boolean()])),
+        linkedParent: z.boolean(),
+        estimate: z.number().int().nonnegative().safe(),
+    }).optional(),
 });
 export const dependencyColors = ["blue", "teal", "green", "amber", "pink", "violet"] as const;
 export type DependencyColor = (typeof dependencyColors)[number];
