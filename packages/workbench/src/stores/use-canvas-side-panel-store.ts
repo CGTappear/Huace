@@ -4,7 +4,9 @@ import { persist } from "zustand/middleware";
 export const CANVAS_SIDE_PANEL_MOTION_MS = 500;
 export const CANVAS_SIDE_PANEL_MIN_WIDTH = 220;
 export const CANVAS_SIDE_PANEL_MAX_WIDTH = 480;
-export const CANVAS_SIDE_PANEL_DEFAULT_WIDTH = 280;
+export const CANVAS_SIDE_PANEL_DEFAULT_WIDTH = 248;
+
+const openByDefault = typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
 
 export type CanvasNodeViewMode = "list" | "grid";
 
@@ -23,10 +25,10 @@ type CanvasSidePanelStore = {
 };
 
 export const useCanvasSidePanelStore = create<CanvasSidePanelStore>()(persist((set, get) => ({
-    selectedTab: "builtin:canvas",
+    selectedTab: "builtin:shapes",
     width: CANVAS_SIDE_PANEL_DEFAULT_WIDTH,
-    panelOpen: false,
-    panelMounted: false,
+    panelOpen: openByDefault,
+    panelMounted: openByDefault,
     panelClosing: false,
     nodeViewMode: "list",
     setWidth: (width) => set({ width }),

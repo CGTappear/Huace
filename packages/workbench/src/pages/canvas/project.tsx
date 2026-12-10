@@ -31,7 +31,7 @@ import { CanvasChrome } from "@workbench/components/canvas/canvas-chrome";
 import { useCanvasStore, type CanvasProject } from "@workbench/stores/canvas/use-canvas-store";
 import { useCanvasProjectActions } from "@workbench/hooks/use-canvas-project-actions";
 import { CanvasSession } from "@workbench/lib/canvas/canvas-session";
-import { canvasApply, canvasUndo, canvasRedo, canvasSelect, canvasViewport, canvasFocusNode, canvasDeleteNodes, canvasGroupNodes, canvasUngroupNodes, commands, nodePreviewImage, canvasImportMedia, canvasInsertAsset } from "@infinite-canvas/plugin-sdk/builtin";
+import { canvasApply, canvasUndo, canvasRedo, canvasSelect, canvasViewport, canvasFocusNode, canvasDeleteNodes, canvasGroupNodes, canvasUngroupNodes, commands, nodePreviewImage, canvasImportMedia, canvasInsertAsset, nodeCreate } from "@infinite-canvas/plugin-sdk/builtin";
 import type { CanvasAssetInput, CommandContext, PluginCommand } from "@infinite-canvas/plugin-sdk";
 import { executeCommand } from "@workbench/lib/plugins/commands";
 import { registerChangedCanvasAssets } from "@workbench/lib/canvas/register-canvas-asset";
@@ -73,6 +73,8 @@ import {
     resetInterruptedGeneration,
 } from "@workbench/lib/canvas/canvas-generation-helpers";
 import { getNodeDefinition, useNodeRegistryVersion } from "@workbench/lib/canvas/node-registry";
+import { diagramShapeDragType, diagramShapes } from "@workbench/components/canvas/nodes/diagram-shapes";
+import { CanvasTopBar } from "@workbench/components/canvas/canvas-top-bar";
 import { registerBuiltinNodes } from "@workbench/components/canvas/nodes/builtin-nodes";
 import { CanvasRefreshShell } from "@workbench/components/canvas/canvas-refresh-shell";
 import { ConnectionCreateMenu, NodeCreateMenu, type PendingConnectionCreate } from "@workbench/components/canvas/canvas-create-menus";
@@ -1044,6 +1046,15 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
     const handleDrop = useCallback(
         (event: ReactDragEvent<HTMLDivElement>) => {
             event.preventDefault();
+            const type = event.dataTransfer.getData(diagramShapeDragType);
+            const shape = diagramShapes.find((item) => item.type === type);
+            if (shape) {
+                const position = screenToCanvas(event.clientX, event.clientY);
+                void executeCommand(nodeCreate, { type, position }, commandOptions).catch((error) => {
+                    if (!commandOptions.scope.signal.aborted) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error);
+                });
+                return;
+            }
             const files = Array.from(event.dataTransfer.files).filter(
                 (item) => item.type.startsWith("image/") || item.type.startsWith("video/") || isAudioFile(item),
             );
@@ -1090,9 +1101,10 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
     }, []);
 
     return (
-        <main className="isolate flex h-full min-h-0 overflow-hidden" style={{ background: theme.canvas.background, color: theme.node.text }}>
+        <main className="isolate grid h-full min-h-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden" style={{ background: theme.canvas.background, color: theme.node.text }}>
+            {view ? <CanvasTopBar canvasScope={view.scope}><CanvasToolbar session={session} view={view} /></CanvasTopBar> : null}
             {view ? <CanvasSidePanel view={view} /> : null}
-            <section className="relative min-w-0 flex-1 overflow-hidden">
+            <section className="relative col-start-2 row-start-2 min-w-0 overflow-hidden">
                 {view ? <CanvasChrome session={session} view={view} /> : null}
 
                 <InfiniteCanvas
@@ -1214,7 +1226,6 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
 
                 {fullscreenNode && renderPluginPanel(fullscreenNode)}
                 <PluginPanels />
-                {view ? <CanvasToolbar session={session} view={view} /> : null}
 
                 {isMiniMapOpen ? <Minimap nodes={nodes} viewport={viewport} viewportSize={size} onViewportChange={setViewport} /> : null}
 

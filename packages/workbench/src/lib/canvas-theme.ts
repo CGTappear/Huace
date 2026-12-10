@@ -4,6 +4,7 @@ export type CanvasBackgroundMode = "dots" | "lines" | "blank";
 export const canvasThemes = {
     light: {
         canvas: {
+            blank: "var(--canvas-canvas-background, #fff)",
             background: "var(--canvas-canvas-background, #f4f2ed)",
             dot: "var(--canvas-canvas-dot, rgba(68,64,60,.28))",
             line: "var(--canvas-canvas-line, rgba(68,64,60,.12))",
@@ -32,6 +33,7 @@ export const canvasThemes = {
     },
     dark: {
         canvas: {
+            blank: "var(--canvas-canvas-background, #181715)",
             background: "var(--canvas-canvas-background, #181715)",
             dot: "var(--canvas-canvas-dot, rgba(245,245,244,.24))",
             line: "var(--canvas-canvas-line, rgba(245,245,244,.10))",
