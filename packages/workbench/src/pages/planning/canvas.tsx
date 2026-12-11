@@ -6,7 +6,7 @@ import {
 import { ArrowRight, CalendarDays, Diamond, GitBranch, TriangleAlert, UserRound } from "lucide-react";
 import { getStroke } from "perfect-freehand";
 import { dependencyKinds, dependencyLabel, edgeId, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Annotation, type Dependency, type DependencyColor, type Project, type Shape, type Task } from "./model";
-import { dependencyEdgeTypes, dependencyStroke, type CanvasDependency } from "./dependency-edge";
+import { dependencyEdgeTypes, dependencyStroke, lineWidth, type CanvasDependency } from "./dependency-edge";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import type { schedule } from "./scheduler";
@@ -196,7 +196,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             const labelColor = conflict ? "var(--huace-danger)" : color;
             return {
                 id, source: edge.source, target: edge.target, type: "dependency", selected: selectedEdge === id,
-                data: { color: edge.color, flow: !faded && detail !== "block", onColorChange: onEdgeColorChange },
+                data: { shape: edge.shape, color: edge.color, flow: !faded && detail !== "block", onColorChange: onEdgeColorChange },
                 className: faded ? "huace-edge-muted" : undefined,
                 label: detail === "full" ? `${dependencyLabel(edge)}${conflict ? " · 冲突" : ""}` : undefined,
                 ariaLabel: `${taskLabel(tasks.get(edge.source)!)} → ${taskLabel(tasks.get(edge.target)!)}：${dependencyKinds[edge.type ?? "FS"].name}，${dependencyLabel(edge)}`,
@@ -204,7 +204,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
                 labelStyle: { fill: labelColor, fontSize: 11, fontWeight: 650 },
                 labelBgStyle: { fill: "var(--huace-surface)", stroke: labelColor, strokeWidth: 0.7 },
                 labelBgPadding: [6, 4], labelBgBorderRadius: 6,
-                style: { stroke: color, strokeWidth: highlighted ? 3 : 2, strokeDasharray: conflict ? "5 3" : undefined },
+                style: { stroke: color, strokeWidth: lineWidth(edge.size, 2) + (highlighted ? 1 : 0), strokeDasharray: conflict ? "5 3" : undefined },
                 markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
                 interactionWidth: 22,
             };

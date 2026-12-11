@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dependencyKinds, dependencyLabel, edgeId, localDate, statuses, taskLabel, taskOutline, taskProgress, type Project, type Task } from "./model";
-import { dependencyStroke } from "./dependency-edge";
+import { dependencyStroke, lineWidth } from "./dependency-edge";
 import { addDays, dayDistance, workCalendar, type schedule } from "./scheduler";
 
 type Props = {
@@ -103,8 +103,12 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
                         const a = relation.source === "end" ? from + 19 : from - 19;
                         const b = relation.target === "end" ? to + 19 : to - 19;
                         const conflict = plan.conflictingEdges.has(id);
-                        return <path key={id} d={`M${from} ${y1} C${a} ${y1} ${b} ${y2} ${to} ${y2}`}
-                            markerEnd={`url(#${markerId})`} strokeWidth="1.75" strokeDasharray={conflict ? "4 3" : undefined}
+                        const midY = (y1 + y2) / 2;
+                        const segment = edge.shape === "straight" ? `L${to} ${y2}`
+                            : edge.shape === "step" ? `H${a} V${midY} H${b} V${y2} H${to}`
+                            : `C${a} ${y1} ${b} ${y2} ${to} ${y2}`;
+                        return <path key={id} d={`M${from} ${y1} ${segment}`}
+                            markerEnd={`url(#${markerId})`} strokeWidth={lineWidth(edge.size, 1.75)} strokeDasharray={conflict ? "4 3" : undefined}
                             stroke={dependencyStroke(edge.color, conflict, plan.criticalEdges.has(id))} fill="none">
                             <title>{dependencyLabel(edge)} · {relation.name}</title>
                         </path>;

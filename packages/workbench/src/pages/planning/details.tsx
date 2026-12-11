@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowDownLeft, ArrowUpRight, CalendarDays, GitBranch, X } from "lucide-react";
-import { dependencyColors, dependencyKinds, dependencyLabel, edgeId, parentError, priorities, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Dependency, type DependencyColor, type DependencyKind, type Project, type Task } from "./model";
+import { lineShapes, lineSizes, dependencyColors, dependencyKinds, dependencyLabel, edgeId, parentError, priorities, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Dependency, type DependencyColor, type DependencyKind, type Project, type Task } from "./model";
 import { dependencyColorNames } from "./dependency-edge";
 import type { schedule } from "./scheduler";
 
@@ -157,7 +157,7 @@ export function TaskDetails({ task, project, plan, onUpdate, onDelete, onConnect
 
 export function DependencyDetails({ edge, project, plan, onUpdate, onReconnect, onLocate, onDelete, onClose }: {
     edge: Dependency; project: Project; plan: Plan | null;
-    onUpdate: (changes: Pick<Dependency, "type" | "lag" | "color">) => boolean;
+    onUpdate: (changes: Pick<Dependency, "type" | "lag" | "color" | "shape" | "size">) => boolean;
     onReconnect: (target: string) => void; onLocate: (id: string) => void;
     onDelete: () => void; onClose: () => void;
 }) {
@@ -196,6 +196,14 @@ export function DependencyDetails({ edge, project, plan, onUpdate, onReconnect, 
         {constraint && <p className="huace-constraint" data-conflict={Boolean(conflict)}>
             {conflict ? "排期冲突 · " : ""}后继任务{constraint.target === "start" ? "开始" : "完成"}不得早于 {constraint.date}
         </p>}
+        <div className="huace-field-grid">
+            <Field label="连线形状"><select value={edge.shape ?? "curve"} onChange={event => onUpdate({ shape: event.target.value as keyof typeof lineShapes })}>
+                {Object.entries(lineShapes).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select></Field>
+            <Field label="线条粗细"><select value={edge.size ?? "normal"} onChange={event => onUpdate({ size: event.target.value as keyof typeof lineSizes })}>
+                {Object.entries(lineSizes).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select></Field>
+        </div>
         <Field label="依赖线颜色"><select value={edge.color ?? ""} onChange={event =>
             onUpdate({ color: (event.target.value || undefined) as DependencyColor | undefined })}>
             <option value="">自动配色</option>
