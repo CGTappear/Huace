@@ -95,7 +95,7 @@ export function AppSidebar({ items, brand, collapsed = false, onToggle }: Pick<P
                 className={cn("flex h-10 min-w-0 items-center overflow-hidden rounded-lg text-sm text-muted-foreground transition-colors duration-200 hover:bg-foreground/[0.045] hover:text-foreground [&>span]:min-w-0 [&>span]:truncate [&>span]:transition-opacity [&>span]:duration-150 [&_svg]:size-4",
                     folded ? "justify-center px-0" : "gap-2.5 px-3",
                     collapsed ? "[&>span]:w-0 [&>span]:opacity-0" : "[&>span]:opacity-100 [&>span]:delay-100",
-                    item.active && "bg-foreground/[0.07] font-medium text-foreground")}>
+                    item.active && "bg-emerald-100 font-medium text-emerald-950 hover:bg-emerald-200 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900")}>
                 {item.label}
             </Link>)}
         </nav>

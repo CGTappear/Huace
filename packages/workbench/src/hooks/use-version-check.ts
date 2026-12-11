@@ -3,11 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
-import { APP_VERSION } from "@workbench/constant/env";
+import { APP_VERSION, RELEASE_SOURCE_URL } from "@workbench/constant/env";
 import { parseChangelog, type ReleaseInfo } from "@workbench/lib/release";
 
-const latestVersionUrl = "https://raw.githubusercontent.com/basketikun/infinite-canvas/main/VERSION";
-const latestChangelogUrl = "https://raw.githubusercontent.com/basketikun/infinite-canvas/main/CHANGELOG.md";
+const latestVersionUrl = `${RELEASE_SOURCE_URL}/VERSION`;
+const latestChangelogUrl = `${RELEASE_SOURCE_URL}/CHANGELOG.md`;
 
 function readLocalReleases(): ReleaseInfo[] {
     return __APP_RELEASES__ || [];
