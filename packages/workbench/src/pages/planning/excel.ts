@@ -1,5 +1,5 @@
 import ExcelJS, { type Cell } from "exceljs";
-import { newProject, newTask, parentError, readProject, type Project, type Task } from "./model";
+import { newProject, newTask, parentError, readProject, taskOutline, type Project, type Task } from "./model";
 import { schedule, workCalendar } from "./scheduler";
 
 const sheetName = "✅ 任务";
@@ -108,13 +108,12 @@ export async function readTasksExcel(file: ArrayBuffer) {
             estimate,
             excel: { cells, linkedParent: false, estimate },
         };
-        const index = project.tasks.length;
-        project.positions[task.id] = { x: 48 + (index % 4) * 248, y: 48 + Math.floor(index / 4) * 152 };
         project.tasks.push(task);
     });
     if (!groups.size) throw new Error("工作表中没有可导入的任务。");
 
     let unlinkedParents = 0;
+    let linkedParents = 0;
     const projects = [...groups.values()].map(project => {
         const dates = project.tasks.flatMap(task => [task.pinnedStart, task.pinnedEnd]).filter((date): date is string => Boolean(date));
         project.start = dates.sort()[0] ?? project.start;
@@ -137,12 +136,22 @@ export async function readTasksExcel(file: ArrayBuffer) {
             task.parentId = parent.id;
             task.excel!.linkedParent = true;
             parents.set(task.id, parent.id);
+            linkedParents++;
         }
+        const outline = taskOutline(project.tasks);
+        const hierarchical = outline.some(({ depth }) => depth > 0);
+        const rowsByDepth = new Map<number, number>();
+        outline.forEach(({ task, depth }, index) => {
+            const column = hierarchical ? depth : index % 4;
+            const row = hierarchical ? rowsByDepth.get(depth) ?? 0 : Math.floor(index / 4);
+            rowsByDepth.set(depth, row + 1);
+            project.positions[task.id] = { x: 48 + column * 272, y: 48 + row * 152 };
+        });
         const imported = readProject(project);
         schedule(imported);
         return imported;
     });
-    return { projects, unlinkedParents };
+    return { projects, linkedParents, unlinkedParents };
 }
 
 export async function writeTasksExcel(projects: Project[]) {

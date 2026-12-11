@@ -119,6 +119,24 @@ export function dependencyLabel(edge: Dependency) {
     return lag ? `${type} ${lag > 0 ? "+" : ""}${lag} 工作日` : type;
 }
 
+export function taskOutline(tasks: Task[]) {
+    const children = new Map<string | undefined, Task[]>();
+    for (const task of tasks) {
+        const list = children.get(task.parentId) ?? [];
+        list.push(task);
+        children.set(task.parentId, list);
+    }
+    const ordered: { task: Task; depth: number }[] = [];
+    const pending = (children.get(undefined) ?? []).map(task => ({ task, depth: 0 })).reverse();
+    while (pending.length) {
+        const row = pending.pop()!;
+        ordered.push(row);
+        const nested = children.get(row.task.id) ?? [];
+        for (let i = nested.length - 1; i >= 0; i--) pending.push({ task: nested[i], depth: row.depth + 1 });
+    }
+    return ordered;
+}
+
 export function parentError(id: string, parentId: string, parents: ReadonlyMap<string, string | undefined>) {
     if (!parents.has(parentId)) return "找不到父级任务。";
     const visited = new Set([id]);

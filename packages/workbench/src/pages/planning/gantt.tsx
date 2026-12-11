@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
-import { dependencyKinds, dependencyLabel, edgeId, localDate, statuses, taskLabel, taskProgress, type Project, type Task } from "./model";
+import { dependencyKinds, dependencyLabel, edgeId, localDate, statuses, taskLabel, taskOutline, taskProgress, type Project, type Task } from "./model";
 import { dependencyStroke } from "./dependency-edge";
 import { addDays, dayDistance, workCalendar, type schedule } from "./scheduler";
 
@@ -13,23 +13,7 @@ type Props = {
 
 export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
     const markerId = useId();
-    const outline = useMemo(() => {
-        const children = new Map<string | undefined, Task[]>();
-        for (const task of project.tasks) {
-            const list = children.get(task.parentId) ?? [];
-            list.push(task);
-            children.set(task.parentId, list);
-        }
-        const ordered: { task: Task; depth: number }[] = [];
-        const pending = (children.get(undefined) ?? []).map(task => ({ task, depth: 0 })).reverse();
-        while (pending.length) {
-            const row = pending.pop()!;
-            ordered.push(row);
-            const nested = children.get(row.task.id) ?? [];
-            for (let i = nested.length - 1; i >= 0; i--) pending.push({ task: nested[i], depth: row.depth + 1 });
-        }
-        return ordered;
-    }, [project.tasks]);
+    const outline = useMemo(() => taskOutline(project.tasks), [project.tasks]);
     const [zoom, setZoom] = useState<"day" | "week" | "month">("week");
     const [drag, setDrag] = useState<{ id: string; days: number; mode: "move" | "start" | "end" }>();
     const origin = useRef(0);

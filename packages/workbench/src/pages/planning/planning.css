@@ -268,6 +268,11 @@
 .huace-legend i { width: 15px; border-top: 2px solid var(--huace-edge); }
 .huace-legend span:nth-child(2) i { border-color: var(--huace-accent); }
 .huace-legend span:nth-child(3) i { border-color: var(--huace-danger); border-top-style: dashed; }
+.huace-external-fields { display: grid; gap: 8px; margin: 0; }
+.huace-external-fields dt { color: var(--muted-foreground); font-size: 12px; }
+.huace-external-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.huace-legend .huace-parent-legend i { border-color: var(--muted-foreground); border-top-style: dotted; }
+.huace-board .huace-parent-edge { pointer-events: none; }
 .huace .huace-edge-muted { opacity: .27; }
 .huace .react-flow__edge-textwrapper { pointer-events: all; cursor: pointer; }
 .huace .react-flow__edge-textwrapper .react-flow__edge-text { pointer-events: bounding-box; }
