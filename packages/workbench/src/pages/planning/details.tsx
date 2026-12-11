@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowDownLeft, ArrowUpRight, CalendarDays, GitBranch, X } from "lucide-react";
 import { lineShapes, lineSizes, dependencyColors, dependencyKinds, dependencyLabel, edgeId, parentError, priorities, statuses, taskKind, taskKinds, taskLabel, taskProgress, type Dependency, type DependencyColor, type DependencyKind, type Project, type Task } from "./model";
+import { DependencyArrowPicker } from "./dependency-arrow";
 import { dependencyColorNames } from "./dependency-edge";
 import type { schedule } from "./scheduler";
 
@@ -157,7 +158,7 @@ export function TaskDetails({ task, project, plan, onUpdate, onDelete, onConnect
 
 export function DependencyDetails({ edge, project, plan, onUpdate, onReconnect, onLocate, onDelete, onClose }: {
     edge: Dependency; project: Project; plan: Plan | null;
-    onUpdate: (changes: Pick<Dependency, "type" | "lag" | "color" | "shape" | "size">) => boolean;
+    onUpdate: (changes: Pick<Dependency, "type" | "lag" | "color" | "shape" | "size" | "arrow">) => boolean;
     onReconnect: (target: string) => void; onLocate: (id: string) => void;
     onDelete: () => void; onClose: () => void;
 }) {
@@ -204,6 +205,7 @@ export function DependencyDetails({ edge, project, plan, onUpdate, onReconnect, 
                 {Object.entries(lineSizes).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select></Field>
         </div>
+        <DependencyArrowPicker value={edge.arrow ?? "solid"} onChange={arrow => onUpdate({ arrow })} />
         <Field label="依赖线颜色"><select value={edge.color ?? ""} onChange={event =>
             onUpdate({ color: (event.target.value || undefined) as DependencyColor | undefined })}>
             <option value="">自动配色</option>

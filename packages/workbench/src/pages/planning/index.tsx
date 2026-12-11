@@ -205,13 +205,14 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         setAnnotation(null);
     }
 
-    function updateEdge(id: string, changes: Pick<Dependency, "type" | "lag" | "color" | "shape" | "size">) {
+    function updateEdge(id: string, changes: Pick<Dependency, "type" | "lag" | "color" | "shape" | "size" | "arrow">) {
         if (!project) return false;
         const edge = project.edges.find(item => edgeId(item) === id);
         if (!edge) return false;
         const next = { ...edge, ...changes };
         const scheduleChanged = (next.type ?? "FS") !== (edge.type ?? "FS") || (next.lag ?? 0) !== (edge.lag ?? 0);
-        if (!scheduleChanged && next.color === edge.color && next.shape === edge.shape && next.size === edge.size) return true;
+        if (!scheduleChanged && next.color === edge.color && next.shape === edge.shape
+            && next.size === edge.size && next.arrow === edge.arrow) return true;
         const edges = project.edges.map(item => item === edge ? next : item);
         try {
             if (plan && scheduleChanged) schedule({ ...project, edges });

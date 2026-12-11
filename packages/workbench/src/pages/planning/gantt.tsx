@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dependencyKinds, dependencyLabel, edgeId, localDate, statuses, taskLabel, taskOutline, taskProgress, type Project, type Task } from "./model";
+import { DependencyMarker, dependencyMarkerUrls } from "./dependency-arrow";
 import { dependencyStroke, lineWidth } from "./dependency-edge";
 import { addDays, dayDistance, workCalendar, type schedule } from "./scheduler";
 
@@ -90,10 +91,7 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
                 </div>)}
                 {todayDate >= first && todayDate <= last && <div className="huace-today" style={{ left: x(todayDate) + daySize / 2 }} title="今天" />}
                 <svg className="huace-gantt-lines" aria-hidden="true" width="100%" height="100%">
-                    <defs><marker id={markerId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
-                        <path d="M0 0 L7 3.5 L0 7 Z" fill="context-stroke" />
-                    </marker></defs>
-                    {project.edges.map(edge => {
+                    {project.edges.map((edge, index) => {
                         const id = edgeId(edge);
                         const relation = dependencyKinds[edge.type ?? "FS"];
                         const from = x(range(edge.source)[relation.source]) + (relation.source === "end" ? daySize : 0);
@@ -107,11 +105,17 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
                         const segment = edge.shape === "straight" ? `L${to} ${y2}`
                             : edge.shape === "step" ? `H${a} V${midY} H${b} V${y2} H${to}`
                             : `C${a} ${y1} ${b} ${y2} ${to} ${y2}`;
-                        return <path key={id} d={`M${from} ${y1} ${segment}`}
-                            markerEnd={`url(#${markerId})`} strokeWidth={lineWidth(edge.size, 1.75)} strokeDasharray={conflict ? "4 3" : undefined}
-                            stroke={dependencyStroke(edge.color, conflict, plan.criticalEdges.has(id))} fill="none">
-                            <title>{dependencyLabel(edge)} · {relation.name}</title>
-                        </path>;
+                        const arrow = edge.arrow ?? "solid";
+                        const marker = `${markerId}-${index}`;
+                        const stroke = dependencyStroke(edge.color, conflict, plan.criticalEdges.has(id));
+                        return <g key={id}>
+                            <DependencyMarker id={marker} arrow={arrow} color={stroke} size={8} />
+                            <path d={`M${from} ${y1} ${segment}`} {...dependencyMarkerUrls(marker, arrow)}
+                                strokeWidth={lineWidth(edge.size, 1.75)} strokeDasharray={conflict ? "4 3" : undefined}
+                                stroke={stroke} fill="none">
+                                <title>{dependencyLabel(edge)} · {relation.name}</title>
+                            </path>
+                        </g>;
                     })}
                 </svg>
                 {outline.map(({ task }, index) => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
-    Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
+    Controls, Handle, Position, ReactFlow, ReactFlowProvider,
     ViewportPortal, useReactFlow, useViewportStore, type Connection, type Edge, type Node, type NodeProps, type OnNodesChange,
 } from "@xyflow/react";
 import { ArrowRight, CalendarDays, Diamond, GitBranch, TriangleAlert, UserRound } from "lucide-react";
@@ -196,7 +196,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             const labelColor = conflict ? "var(--huace-danger)" : color;
             return {
                 id, source: edge.source, target: edge.target, type: "dependency", selected: selectedEdge === id,
-                data: { shape: edge.shape, color: edge.color, flow: !faded && detail !== "block", onColorChange: onEdgeColorChange },
+                data: { arrow: edge.arrow, shape: edge.shape, color: edge.color, flow: !faded && detail !== "block", onColorChange: onEdgeColorChange },
                 className: faded ? "huace-edge-muted" : undefined,
                 label: detail === "full" ? `${dependencyLabel(edge)}${conflict ? " · 冲突" : ""}` : undefined,
                 ariaLabel: `${taskLabel(tasks.get(edge.source)!)} → ${taskLabel(tasks.get(edge.target)!)}：${dependencyKinds[edge.type ?? "FS"].name}，${dependencyLabel(edge)}`,
@@ -205,7 +205,6 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
                 labelBgStyle: { fill: "var(--huace-surface)", stroke: labelColor, strokeWidth: 0.7 },
                 labelBgPadding: [6, 4], labelBgBorderRadius: 6,
                 style: { stroke: color, strokeWidth: lineWidth(edge.size, 2) + (highlighted ? 1 : 0), strokeDasharray: conflict ? "5 3" : undefined },
-                markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
                 interactionWidth: 22,
             };
         });

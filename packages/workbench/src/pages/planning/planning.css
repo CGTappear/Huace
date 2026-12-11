@@ -506,3 +506,28 @@
 }
 
 .huace-edge-color-check { margin-left: auto; }
+
+.huace-arrow-trigger {
+    --huace-arrow-surface: var(--huace-panel);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 34px;
+    padding: 0 8px;
+    border: 1px solid var(--huace-line);
+    border-radius: 6px;
+    background: var(--huace-panel);
+    text-align: left;
+}
+
+.huace-arrow-trigger > svg:last-child { margin-inline-start: auto; }
+.huace-arrow-menu {
+    --huace-arrow-surface: var(--popover);
+    max-height: var(--radix-dropdown-menu-content-available-height);
+}
+.huace-arrow-menu .huace-edge-menu-item[data-state="checked"] {
+    --huace-arrow-surface: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+}

@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { DependencyMarker, dependencyMarkerUrls } from "./dependency-arrow";
 import { BaseEdge, EdgeText, getBezierPath, getStraightPath, getSmoothStepPath, type Edge, type EdgeProps } from "@xyflow/react";
 import { Check } from "lucide-react";
 import { ContextMenu } from "radix-ui";
@@ -20,23 +22,27 @@ export function lineWidth(size: Dependency["size"], standard: number) {
 
 export type CanvasDependency = Edge<{
     color?: DependencyColor;
+    arrow?: Dependency["arrow"];
     shape?: Dependency["shape"];
     flow: boolean;
     onColorChange: (id: string, color?: DependencyColor) => void;
 }, "dependency">;
 
 function DependencyEdge({
-    id, data, style, markerEnd, interactionWidth, label, labelStyle, labelShowBg,
+    id, data, style, interactionWidth, label, labelStyle, labelShowBg,
     labelBgStyle, labelBgPadding, labelBgBorderRadius, ...position
 }: EdgeProps<CanvasDependency>) {
     const [path, labelX, labelY] = data?.shape === "straight" ? getStraightPath(position)
         : data?.shape === "step" ? getSmoothStepPath({ ...position, borderRadius: 0 }) : getBezierPath(position);
+    const markerId = useId();
+    const arrow = data?.arrow ?? "solid";
     const options = ["auto", ...dependencyColors] as const;
 
     return <ContextMenu.Root modal={false}>
         <ContextMenu.Trigger asChild>
             <g>
-                <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} interactionWidth={interactionWidth} />
+                <DependencyMarker id={markerId} arrow={arrow} color={style?.stroke ?? "var(--huace-edge)"} />
+                <BaseEdge id={id} path={path} style={style} {...dependencyMarkerUrls(markerId, arrow)} interactionWidth={interactionWidth} />
                 {data?.flow && <path className="huace-edge-flow" style={{ strokeWidth: style?.strokeWidth }} d={path} aria-hidden="true" stroke={
                     `color-mix(in srgb, ${style?.stroke ?? "var(--huace-edge)"} 38%, white)`
                 } />}

@@ -45,7 +45,14 @@ export type DependencyColor = (typeof dependencyColors)[number];
 export const lineShapes = { curve: "曲线", straight: "直线", step: "直角折线" } as const;
 export const lineSizes = { thin: "细", normal: "标准", thick: "粗" } as const;
 
+export const dependencyArrows = [
+    "solid", "solid-both", "open", "open-both", "hollow", "slim",
+    "bar-both", "wide", "wide-both", "capped-both",
+] as const;
+export type DependencyArrow = (typeof dependencyArrows)[number];
+
 const edge = z.object({
+    arrow: z.enum(dependencyArrows).optional(),
     shape: z.enum(["curve", "straight", "step"]).optional(),
     size: z.enum(["thin", "normal", "thick"]).optional(),
     source: z.string(),
