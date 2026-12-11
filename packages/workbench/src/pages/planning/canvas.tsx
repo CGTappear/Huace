@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
     Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
-    ViewportPortal, useReactFlow, useViewportStore, type Connection, type Node, type NodeProps, type OnNodesChange,
+    ViewportPortal, useReactFlow, useViewportStore, type Connection, type Edge, type Node, type NodeProps, type OnNodesChange,
 } from "@xyflow/react";
 import { ArrowRight, CalendarDays, Diamond, GitBranch, TriangleAlert, UserRound } from "lucide-react";
 import { getStroke } from "perfect-freehand";
@@ -185,7 +185,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
     })), [project.tasks, project.positions, measurements, selected, plan, relations]);
     const nodes = useMemo(() => drag ? taskNodes.map(node =>
         node.id === drag.id ? { ...node, position: drag.position } : node) : taskNodes, [taskNodes, drag]);
-    const edges = useMemo<CanvasDependency[]>(() => {
+    const dependencies = useMemo<CanvasDependency[]>(() => {
         const tasks = new Map(project.tasks.map(task => [task.id, task]));
         return project.edges.map(edge => {
             const id = edgeId(edge);
@@ -210,6 +210,15 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             };
         });
     }, [project.tasks, project.edges, relations, detail, selectedEdge, plan, onEdgeColorChange]);
+
+    const hierarchyEdges = useMemo<Edge[]>(() => project.tasks.flatMap(task => task.parentId ? [{
+        id: `parent:${task.id}`, source: task.parentId, target: task.id,
+        type: "smoothstep", selectable: false, reconnectable: false, focusable: false,
+        className: "huace-parent-edge", interactionWidth: 0,
+        ariaLabel: `${taskLabel(task)}的父级关系`,
+        style: { stroke: "var(--muted-foreground)", strokeDasharray: "2 4" },
+    }] : []), [project.tasks]);
+    const edges = useMemo(() => [...hierarchyEdges, ...dependencies], [hierarchyEdges, dependencies]);
 
     function addDrawingPoint(event: PointerEvent<HTMLDivElement>) {
         const active = drawing.current;
@@ -289,8 +298,9 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
                 })()}
             </ViewportPortal>
         </ReactFlow>
-        {project.edges.length > 0 && <div className="huace-legend" aria-label="依赖图例">
-            <span><i />普通依赖</span><span><i />关键路径</span><span><i />排期冲突</span>
+        {(project.edges.length > 0 || hierarchyEdges.length > 0) && <div className="huace-legend" aria-label="连线图例">
+            {project.edges.length > 0 && <><span><i />普通依赖</span><span><i />关键路径</span><span><i />排期冲突</span></>}
+            {hierarchyEdges.length > 0 && <span className="huace-parent-legend"><i />父子关系</span>}
         </div>}
         {(tool === "task" || tool === "note" || tool === "pen" || tool === "frame" || tool === "shape" || tool === "text") && <div className="huace-drawing-layer"
             onPointerDown={event => {

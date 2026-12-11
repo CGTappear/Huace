@@ -289,14 +289,16 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         setExcelError("");
         try {
             const { readTasksExcel } = await import("./excel");
-            const { projects, unlinkedParents } = await readTasksExcel(await file.arrayBuffer());
+            const { projects, linkedParents, unlinkedParents } = await readTasksExcel(await file.arrayBuffer());
             commit(workspace => ({ projects: [...workspace.projects, ...projects], active: projects[0].id }));
             resetSelection();
             setView("canvas");
             setExportSelection("");
             const count = projects.reduce((total, item) => total + item.tasks.length, 0);
             const warning = unlinkedParents ? ` ${unlinkedParents} 条父记录未能关联，原值已保留。` : "";
-            setExcelMessage(`已导入 ${projects.length} 个项目、${count} 项任务。${warning}`);
+            const undated = projects.reduce((total, item) => total + item.tasks.filter(task => !task.pinnedStart || !task.pinnedEnd).length, 0);
+            const estimated = undated ? ` ${undated} 项任务的日期由画策补算。` : "";
+            setExcelMessage(`已导入 ${projects.length} 个项目、${count} 项任务、${linkedParents} 条父子关系。画布和甘特图已生成。${estimated}${warning}`);
         } catch (error) {
             setExcelError(`导入失败：${error instanceof Error ? error.message : "无法读取 Excel 工作簿。"}`);
         } finally {
@@ -333,7 +335,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                 <section className="space-y-4 rounded-lg border border-border p-5" aria-labelledby="import-tasks-title">
                     <div className="space-y-1">
                         <h2 id="import-tasks-title" className="font-medium">导入 Excel</h2>
-                        <p className="text-sm text-muted-foreground">选择《项目与任务管理》格式的 .xlsx 文件。任务按「所属项目」分组，每次导入都会创建新项目。</p>
+                        <p className="text-sm text-muted-foreground">导入《项目与任务管理》格式的 .xlsx 文件，按「所属项目」创建画策项目，生成任务流程图和甘特图。「父记录」用于关联同项目的父子任务。</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                         <Button type="button" disabled={excelBusy} onClick={() => excelInput.current?.click()}>

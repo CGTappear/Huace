@@ -47,6 +47,14 @@ export function TaskDetails({ task, project, plan, onUpdate, onDelete, onConnect
     const outgoing = project.edges.filter(edge => edge.source === task.id);
     const date = plan?.dates.get(task.id);
 
+    const externalFields = [
+        "项目责任人", "事件类型", "开始所属周", "结束所属周", "当前状态描述", "延期情况", "执行结果",
+    ].flatMap(label => {
+        const value = task.excel?.cells[label];
+        return value === undefined ? [] : [{ label, value }];
+    });
+    const unresolvedParent = !task.parentId && !task.excel?.linkedParent ? String(task.excel?.cells.父记录 ?? "") : "";
+
     return <aside className="huace-inspector" aria-label="任务详情">
         <DetailHeading title="任务详情" onClose={onClose} />
         <Field label="任务名称"><input className="huace-title-input" value={task.title} onChange={event => onUpdate({ title: event.target.value })} /></Field>
@@ -134,6 +142,15 @@ export function TaskDetails({ task, project, plan, onUpdate, onDelete, onConnect
             <Field label="风险"><textarea aria-label="风险" value={task.risk ?? ""} onChange={event => onUpdate({ risk: event.target.value })} /></Field>
             <Field label="备注"><textarea aria-label="备注" value={task.notes} onChange={event => onUpdate({ notes: event.target.value })} /></Field>
         </section>
+        {(externalFields.length > 0 || unresolvedParent) && <section className="huace-detail-section">
+            <h3>外部任务字段</h3>
+            <dl className="huace-external-fields">
+                {externalFields.map(({ label, value }) => <div key={label}>
+                    <dt>{label}</dt><dd>{String(value)}</dd>
+                </div>)}
+                {unresolvedParent && <div><dt>未关联的父记录</dt><dd>{String(unresolvedParent)}</dd></div>}
+            </dl>
+        </section>}
         <button className="huace-delete" type="button" onClick={onDelete}>删除任务</button>
     </aside>;
 }
