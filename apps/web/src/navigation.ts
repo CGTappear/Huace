@@ -1,4 +1,4 @@
-import { CalendarDays, FileSpreadsheet, FileText, Images, Maximize2 } from "lucide-react";
+import { CalendarDays, FileSpreadsheet, Maximize2 } from "lucide-react";
 
 export const navigationTools = [
     { slug: "planning", label: "画策", icon: CalendarDays },
@@ -11,15 +11,5 @@ export const navigationTools = [
         slug: "project-tasks",
         label: "项目任务",
         icon: FileSpreadsheet,
-    },
-    {
-        slug: "assets",
-        label: "资产",
-        icon: Images,
-    },
-    {
-        slug: "prompts",
-        label: "素材",
-        icon: FileText,
     },
 ] as const;

@@ -1,4 +1,4 @@
-import { FileText, FolderPlus, Group, Image as ImageIcon, Minus, Music2, Plus, Video } from "lucide-react";
+import { FileText, Group, Image as ImageIcon, Minus, Music2, Plus, Video } from "lucide-react";
 
 import { NODE_SPECS } from "@infinite-canvas/shared/canvas/schema/node-specs";
 import { registerNodeDefinitions } from "@workbench/lib/canvas/node-registry";
@@ -51,7 +51,6 @@ export function registerBuiltinNodes() {
             return node.metadata?.storageKey || node.metadata?.content ? { kind, storageKey: node.metadata.storageKey, url: node.metadata.content } : null;
         } },
     });
-    builtinPlugin.extensions.contribute(nodeTools, { id: "builtin:text-save-asset", value: { resolve: (ctx) => ctx.node.type === CanvasNodeType.Text ? { title: "加入我的资产", label: "存资产", icon: <FolderPlus className={iconClass} />, run: () => hostActions.nodeSaveAsset({ nodeId: ctx.node.id }) } : null } });
     for (const direction of ["decrease", "increase"] as const) builtinPlugin.extensions.contribute(nodeTools, { id: `builtin:text-${direction}-font`, value: { resolve: (ctx) => {
         if (ctx.node.type !== CanvasNodeType.Text) return null;
         const decrease = direction === "decrease";
