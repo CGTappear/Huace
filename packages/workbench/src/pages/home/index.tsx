@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type UIEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { Plus } from "lucide-react";
+import { ArrowUpRight, FileSpreadsheet, Plus, Workflow } from "lucide-react";
 import type { CanvasAssetInput } from "@infinite-canvas/plugin-sdk";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
@@ -107,12 +107,30 @@ export default function HomePage() {
         }
     };
 
-    return <main className="h-full overflow-y-auto bg-background bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px] dark:bg-[radial-gradient(rgba(245,245,244,.16)_1px,transparent_1px)] text-foreground" onScroll={loadMorePrompts}>
-        <div className="mx-auto w-full max-w-6xl px-6 pb-16 pt-12 sm:pt-16">
-            <header className="text-center">
-                <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-[38px]">
+    return <main className="h-full overflow-y-auto bg-background text-foreground" onScroll={loadMorePrompts}>
+        <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-8 sm:pt-9">
+            <section aria-labelledby="huace-home-title" className="grid gap-8 rounded-3xl bg-[#123d35] p-6 text-[#f4f8e8] sm:p-9 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+                <div>
+                    <div className="flex items-center gap-3">
+                        <img src="/logo.svg" alt="" className="size-11 rounded-xl ring-1 ring-white/25" />
+                        <h1 id="huace-home-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">画策 <span lang="en" className="font-medium text-[#bfe77b]">Huace</span></h1>
+                    </div>
+                    <p className="mt-5 max-w-sm text-sm leading-7 text-[#d6e6db] sm:text-base">导入外部项目任务，在同一工作台查看任务流程、依赖关系和甘特排期。</p>
+                </div>
+                <nav aria-label="项目规划入口" className="grid gap-2.5">
+                    <Link to="/planning" className="flex min-h-12 items-center gap-3 rounded-xl bg-[#bfe77b] px-4 py-3 text-sm font-semibold text-[#123d35] transition-colors hover:bg-[#d3f49e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                        <Workflow className="size-5" aria-hidden="true" /> 打开画策 <ArrowUpRight className="ml-auto size-4" aria-hidden="true" />
+                    </Link>
+                    <Link to="/project-tasks" className="flex min-h-12 items-center gap-3 rounded-xl border border-white/30 px-4 py-3 text-sm font-medium transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                        <FileSpreadsheet className="size-5" aria-hidden="true" /> 导入或导出项目任务 <ArrowUpRight className="ml-auto size-4" aria-hidden="true" />
+                    </Link>
+                </nav>
+            </section>
+
+            <header className="mt-12 text-center">
+                <h2 className="text-balance text-3xl font-semibold tracking-tight sm:text-[38px]">
                     {greeting()}，今天想要<span className="text-primary">创作</span>什么？
-                </h1>
+                </h2>
                 <div className="relative mt-8 inline-flex items-center rounded-full border border-border bg-foreground/[0.03] p-1" aria-label="首页模式">
                     {(["create", "canvas"] as const).map((item) => <button key={item} type="button" aria-pressed={mode === item}
                         className={cn("relative h-9 min-w-32 rounded-full px-6 text-sm transition-colors", mode === item ? "font-medium text-background" : "text-muted-foreground hover:text-foreground")}

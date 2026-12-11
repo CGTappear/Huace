@@ -28,7 +28,7 @@ export function registerBuiltinApplicationActions() {
                 const themeTitle = theme === "dark" ? "切换到浅色主题" : "切换到深色主题";
                 const canvasScope = target.canvasScope;
                 return [
-                    { id: "builtin:docs", type: "external", title: "文档", icon: <BookOpen className="size-4" />, href: DOCS_URL },
+                    { id: "builtin:docs", type: "external", title: "文档", icon: <BookOpen className="size-4" />, href: DOCS_URL ?? "", hidden: !DOCS_URL },
                     { id: "builtin:config", type: "action", title: "配置", icon: <Settings2 className="size-4" />, hidden: !target.showConfig, run: () => {
                         ctx.scope.signal.throwIfAborted();
                         useConfigStore.getState().openConfigDialog(false);
