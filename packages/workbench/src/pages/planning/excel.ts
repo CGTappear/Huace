@@ -1,5 +1,6 @@
 import ExcelJS, { type Cell } from "exceljs";
-import { newProject, newTask, parentError, readProject, taskOutline, type Project, type Task } from "./model";
+import { localDate, newProject, newTask, parentError, readProject, taskOutline, type Project, type Task } from "./model";
+import { combineChinaDays, loadChinaCalendarYear, projectCalendarYears, type ChinaDays } from "./china-calendar";
 import { schedule, workCalendar } from "./scheduler";
 
 const sheetName = "✅ 任务";
@@ -94,8 +95,7 @@ export async function readTasksExcel(file: ArrayBuffer) {
         }
         const hours = text(cells["消耗工时（日）"]);
         const days = Number(hours);
-        const duration = pinnedStart && pinnedEnd ? workCalendar(project).count(pinnedStart, pinnedEnd) : 1;
-        const estimate = hours && Number.isSafeInteger(Math.ceil(days)) && days >= 0 ? Math.max(1, Math.ceil(days)) : Math.max(1, duration);
+        const estimate = hours && Number.isSafeInteger(Math.ceil(days)) && days >= 0 ? Math.max(1, Math.ceil(days)) : 1;
         const task: Task = {
             ...newTask(),
             title,
@@ -112,11 +112,26 @@ export async function readTasksExcel(file: ArrayBuffer) {
     });
     if (!groups.size) throw new Error("工作表中没有可导入的任务。");
 
+    const today = localDate();
+    const years = new Set<number>();
+    for (const project of groups.values()) {
+        const dates = project.tasks.flatMap(task => [task.pinnedStart, task.pinnedEnd]).filter((date): date is string => Boolean(date));
+        project.start = dates.sort()[0] ?? project.start;
+        for (const year of projectCalendarYears(project, today)) years.add(year);
+    }
+    const chinaDays = combineChinaDays(await Promise.all([...years].map(loadChinaCalendarYear)));
     let unlinkedParents = 0;
     let linkedParents = 0;
     const projects = [...groups.values()].map(project => {
-        const dates = project.tasks.flatMap(task => [task.pinnedStart, task.pinnedEnd]).filter((date): date is string => Boolean(date));
-        project.start = dates.sort()[0] ?? project.start;
+        const calendar = workCalendar(project, chinaDays);
+        for (const task of project.tasks) {
+            const hours = text(task.excel!.cells["消耗工时（日）"]);
+            const days = Number(hours);
+            if (hours && Number.isSafeInteger(Math.ceil(days)) && days >= 0) continue;
+            if (!task.pinnedStart || !task.pinnedEnd) continue;
+            task.estimate = Math.max(1, calendar.count(task.pinnedStart, task.pinnedEnd));
+            task.excel!.estimate = task.estimate;
+        }
         const tasksByName = new Map<string, Task[]>();
         for (const task of project.tasks) {
             const matches = tasksByName.get(task.title) ?? [];
@@ -148,13 +163,13 @@ export async function readTasksExcel(file: ArrayBuffer) {
             project.positions[task.id] = { x: 48 + column * 272, y: 48 + row * 152 };
         });
         const imported = readProject(project);
-        schedule(imported);
+        schedule(imported, chinaDays);
         return imported;
     });
     return { projects, linkedParents, unlinkedParents };
 }
 
-export async function writeTasksExcel(projects: Project[]) {
+export async function writeTasksExcel(projects: Project[], chinaDays?: ChinaDays) {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet(sheetName);
     sheet.columns = headers.map(header => ({ header, width: 20 }));
@@ -166,7 +181,7 @@ export async function writeTasksExcel(projects: Project[]) {
     const priorityLabels = { high: "高", normal: "中", low: "低" };
     for (const project of projects) {
         const names = new Map(project.tasks.map(task => [task.id, task.title]));
-        const dates = project.tasks.some(task => !task.excel) ? schedule(project).dates : undefined;
+        const dates = project.tasks.some(task => !task.excel) ? schedule(project, chinaDays).dates : undefined;
         for (const task of project.tasks) {
             const raw = task.excel?.cells ?? {};
             const sameStatus = task.excel && status(raw) === task.status;

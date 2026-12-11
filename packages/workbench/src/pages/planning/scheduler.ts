@@ -1,3 +1,4 @@
+import type { ChinaDays } from "./china-calendar";
 import { dependencyKinds, dependencyLabel, edgeId, taskLabel, type Dependency, type Project } from "./model";
 
 const DAY = 86_400_000;
@@ -12,26 +13,32 @@ export const addDays = (date: string, days: number) => toDate(toDay(date) + days
 export const dayDistance = (from: string, to: string) => toDay(to) - toDay(from);
 export const weekday = (date: string) => new Date(toDay(date) * DAY).getUTCDay();
 
-export function workCalendar(project: Pick<Project, "workdays" | "holidays">) {
+export function workCalendar(project: Pick<Project, "workdays" | "holidays">, chinaDays?: ChinaDays) {
     const weekdays = new Set(project.workdays);
     if (!weekdays.size) throw new Error("工作日历至少需要一个工作日。");
-    const holidays = [...new Set(project.holidays.map(toDay))].sort((a, b) => a - b);
-    const isWorkday = (day: number) => weekdays.has(new Date(day * DAY).getUTCDay());
-    const holidaySet = new Set(holidays);
-    const working = (day: number) => isWorkday(day) && !holidaySet.has(day);
+    const exceptions = new Map<number, boolean>();
+    for (const [date, day] of chinaDays ?? []) exceptions.set(toDay(date), !day.isOffDay);
+    for (const date of project.holidays) exceptions.set(toDay(date), false);
+    const isRegularWorkday = (day: number) => weekdays.has(new Date(day * DAY).getUTCDay());
+    const working = (day: number) => exceptions.get(day) ?? isRegularWorkday(day);
+    const adjustments = [...exceptions].filter(([day, isWorking]) => isWorking !== isRegularWorkday(day));
+    const extraWorkdays = adjustments.filter(([, isWorking]) => isWorking).length;
 
     function shift(date: string, days: number) {
         let day = toDay(date);
         const direction = days < 0 ? -1 : 1;
-        while (!working(day)) day += direction;
+        while (!working(day)) {
+            day += direction;
+            toDate(day);
+        }
         let left = Math.abs(days);
-        const weeks = Math.floor(Math.max(0, left - 1) / weekdays.size);
+        const weeks = Math.floor(Math.max(0, left - 1 - extraWorkdays) / weekdays.size);
         const end = day + direction * weeks * 7;
         left -= weeks * weekdays.size;
         toDate(end);
-        for (const holiday of holidays) {
-            const distance = (holiday - day) * direction;
-            if (distance > 0 && distance <= weeks * 7 && isWorkday(holiday)) left++;
+        for (const [exception, isWorking] of adjustments) {
+            const distance = (exception - day) * direction;
+            if (distance > 0 && distance <= weeks * 7) left += isWorking ? -1 : 1;
         }
         day = end;
         while (left > 0) {
@@ -48,15 +55,15 @@ export function workCalendar(project: Pick<Project, "workdays" | "holidays">) {
         if (length <= 0) return 0;
         const weeks = Math.floor(length / 7);
         let count = weeks * weekdays.size;
-        for (let day = first + weeks * 7; day <= last; day++) if (isWorkday(day)) count++;
-        for (const holiday of holidays) if (holiday >= first && holiday <= last && isWorkday(holiday)) count--;
+        for (let day = first + weeks * 7; day <= last; day++) if (isRegularWorkday(day)) count++;
+        for (const [day, isWorking] of adjustments) if (day >= first && day <= last) count += isWorking ? 1 : -1;
         return count;
     }
     return { shift, count, isWorking: (date: string) => working(toDay(date)) };
 }
 
-export function schedule(project: Pick<Project, "tasks" | "edges" | "start" | "workdays" | "holidays">) {
-    const calendar = workCalendar(project);
+export function schedule(project: Pick<Project, "tasks" | "edges" | "start" | "workdays" | "holidays">, chinaDays?: ChinaDays) {
+    const calendar = workCalendar(project, chinaDays);
     const tasks = new Map(project.tasks.map(task => [task.id, task]));
     const incoming = new Map(project.tasks.map(task => [task.id, [] as Dependency[]]));
     const outgoing = new Map(project.tasks.map(task => [task.id, [] as string[]]));

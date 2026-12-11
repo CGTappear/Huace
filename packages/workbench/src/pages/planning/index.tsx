@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import type { Connection } from "@xyflow/react";
 import { PlanningCanvas, tools, type Tool } from "./canvas";
+import { combineChinaDays, loadChinaCalendarYear, projectCalendarYears, type ChinaYearResult } from "./china-calendar";
+import { ProjectCalendar } from "./project-calendar";
 import { Gantt } from "./gantt";
 import { DependencyDetails, Field, TaskDetails } from "./details";
 import { dependencyError, edgeId, localDate, newProject, newTask, readProject, shapes, type Shape, type Annotation, type Dependency, type Project, type Task } from "./model";
@@ -88,6 +90,13 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         });
     }, [current]);
 
+    const [calendarYears, setCalendarYears] = useState<Record<number, ChinaYearResult>>({});
+    const [calendarBrowse, setCalendarBrowse] = useState<{ projectId: string; month: string }>();
+    const calendarMonth = calendarBrowse && calendarBrowse.projectId === project?.id
+        ? calendarBrowse.month : project?.start.slice(0, 7);
+    const calendarYear = Number(calendarMonth?.slice(0, 4));
+    const chinaDays = useMemo(() => combineChinaDays(Object.values(calendarYears)), [calendarYears]);
+    const today = localDate();
     const tasks = project?.tasks;
     const edges = project?.edges;
     const projectStart = project?.start;
@@ -96,19 +105,47 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     const planning = useMemo(() => {
         try {
             const inputs = tasks && edges && projectStart && workdays && holidays;
-            return { plan: inputs ? schedule({ tasks, edges, start: projectStart, workdays, holidays }) : null, error: "" };
+            return { plan: inputs ? schedule({ tasks, edges, start: projectStart, workdays, holidays }, chinaDays) : null, error: "" };
         } catch (error) {
             return { plan: null, error: error instanceof Error ? error.message : "无法计算排期。" };
         }
-    }, [tasks, edges, projectStart, workdays, holidays]);
+    }, [tasks, edges, projectStart, workdays, holidays, chinaDays]);
     const plan = planning.plan;
-    const today = localDate();
+    const otherPlans = useMemo(() => {
+        const plans = new Map<string, ReturnType<typeof schedule>>();
+        if (view !== "week" && !excel) return plans;
+        for (const item of current?.projects ?? []) {
+            if (item.id === project?.id) continue;
+            try { plans.set(item.id, schedule(item, chinaDays)); }
+            catch { continue; }
+        }
+        return plans;
+    }, [view, excel, current?.projects, project?.id, chinaDays]);
+    const missingYears = new Set<number>();
+    for (const item of current?.projects ?? []) {
+        const dates = item.id === project?.id ? plan?.dates : otherPlans.get(item.id)?.dates;
+        for (const year of projectCalendarYears(item, today, dates)) {
+            if (!calendarYears[year]) missingYears.add(year);
+        }
+    }
+    if (view === "settings" && calendarMonth && !calendarYears[calendarYear]) missingYears.add(calendarYear);
+    const requestedYears = [...missingYears].join(",");
+    useEffect(() => {
+        if (!requestedYears) return;
+        let active = true;
+        for (const year of requestedYears.split(",").map(Number)) {
+            void loadChinaCalendarYear(year).then(result => {
+                if (active) setCalendarYears(previous => ({ ...previous, [year]: result }));
+            });
+        }
+        return () => { active = false; };
+    }, [requestedYears]);
     const week = useMemo(() => {
         if (view !== "week" || !current) return [];
         const rank = { high: 0, normal: 1, low: 2 };
         return current.projects.flatMap(item => {
             try {
-                const dates = item.id === project?.id ? plan : schedule(item);
+                const dates = item.id === project?.id ? plan : otherPlans.get(item.id);
                 return dates ? weeklyTasks(item, dates, today).map(entry => ({
                     ...entry, project: item, critical: dates.critical.has(entry.task.id),
                 })) : [];
@@ -117,7 +154,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
             }
         }).sort((a, b) => a.day.localeCompare(b.day) || rank[a.task.priority] - rank[b.task.priority] ||
             a.due.localeCompare(b.due) || Number(b.critical) - Number(a.critical));
-    }, [view, current, project?.id, plan, today]);
+    }, [view, current, project?.id, plan, otherPlans, today]);
 
     function commit(update: (workspace: Workspace) => Workspace) {
         setHistory(previous => {
@@ -215,7 +252,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
             && next.size === edge.size && next.arrow === edge.arrow) return true;
         const edges = project.edges.map(item => item === edge ? next : item);
         try {
-            if (plan && scheduleChanged) schedule({ ...project, edges });
+            if (plan && scheduleChanged) schedule({ ...project, edges }, chinaDays);
         } catch (error) {
             toast.error(error instanceof Error ? error.message : "无法计算排期。");
             return false;
@@ -274,7 +311,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         if (!file) return;
         try {
             const imported = readProject(JSON.parse(await file.text()));
-            schedule(imported);
+            schedule(imported, chinaDays);
             addProject({ ...imported, id: crypto.randomUUID() });
         } catch (error) {
             toast.error(`导入失败：${error instanceof Error ? error.message : "项目格式无效"}`);
@@ -312,7 +349,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         setExcelError("");
         try {
             const { writeTasksExcel } = await import("./excel");
-            const buffer = await writeTasksExcel(projects);
+            const buffer = await writeTasksExcel(projects, chinaDays);
             const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
             const { saveAs } = await import("file-saver");
             saveAs(blob, "项目与任务管理.xlsx");
@@ -499,7 +536,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                 </aside>}
             </div>
         </>}
-        {view === "gantt" && plan && <Gantt project={project} plan={plan} selected={selected} onLocate={locate} onUpdate={updateTask} />}
+        {view === "gantt" && plan && <Gantt project={project} chinaDays={chinaDays} plan={plan} selected={selected} onLocate={locate} onUpdate={updateTask} />}
         {view === "week" && <div className="huace-view">
             <div className="huace-view-header"><strong>本周待办</strong><span>{week.length} 项</span></div>
             {!week.length && <p>本周没有待办任务。</p>}
@@ -521,9 +558,21 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
             }} /></Field>
             <Field label="项目开始"><input type="date" value={project.start} onChange={event => {
                 const start = event.target.value;
-                if (start) edit(value => ({ ...value, start }));
+                if (start) {
+                    edit(value => ({ ...value, start }));
+                    setCalendarBrowse({ projectId: project.id, month: start.slice(0, 7) });
+                }
             }} /></Field>
-            <fieldset><legend>工作日</legend>
+            <ProjectCalendar project={project} month={calendarMonth ?? project.start.slice(0, 7)} chinaDays={chinaDays}
+                result={calendarYears[calendarYear]}
+                onMonthChange={month => setCalendarBrowse({ projectId: project.id, month })}
+                onSelect={start => { if (start !== project.start) edit(value => ({ ...value, start })); }}
+                onRetry={() => setCalendarYears(previous => {
+                    const next = { ...previous };
+                    delete next[calendarYear];
+                    return next;
+                })} />
+            <fieldset><legend>常规工作日</legend>
                 {["日", "一", "二", "三", "四", "五", "六"].map((label, day) => <label key={day}>
                     <input type="checkbox" checked={project.workdays.includes(day)} onChange={event => {
                         const workdays = event.target.checked ? [...project.workdays, day] : project.workdays.filter(item => item !== day);
@@ -532,10 +581,10 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                     }} /> 周{label}
                 </label>)}
             </fieldset>
-            <Field label="节假日（每行一个 YYYY-MM-DD）"><textarea key={`${project.id}:${project.holidays.join(",")}`} defaultValue={project.holidays.join("\n")} onBlur={event => {
+            <Field label="自定义休息日（每行一个 YYYY-MM-DD）"><textarea key={`${project.id}:${project.holidays.join(",")}`} defaultValue={project.holidays.join("\n")} onBlur={event => {
                 const holidays = [...new Set(event.target.value.split(/\s+/).filter(Boolean))];
                 try { readProject({ ...project, holidays }); }
-                catch { toast.error("请输入有效的节假日日期。"); return; }
+                catch { toast.error("请输入有效的休息日日期。"); return; }
                 if (JSON.stringify(holidays) !== JSON.stringify(project.holidays)) edit(value => ({ ...value, holidays }));
             }} /></Field>
             <Field label="一周起始日"><select value={project.weekStart} onChange={event => {

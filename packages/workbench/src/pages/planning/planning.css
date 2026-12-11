@@ -531,3 +531,40 @@
     background: var(--primary);
     color: var(--primary-foreground);
 }
+
+.huace-project-calendar {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--huace-line);
+    border-radius: 8px;
+    background: var(--huace-surface);
+}
+
+.huace-project-calendar h3 { font-weight: 650; }
+.huace-project-calendar [data-slot="calendar"] { padding: 0; background: transparent; }
+.huace-project-calendar .rdp-root { --cell-size: clamp(29px, 8vw, 42px); }
+.huace-project-calendar .huace-field-help { margin-top: 0; }
+.huace-project-calendar .rdp-root button { padding: 0; }
+.huace-project-calendar .rdp-day button { border-color: transparent; background: transparent; }
+.huace-project-calendar .huace-calendar-holiday button,
+.huace-gantt-tick[data-resting="true"] { color: var(--huace-danger); }
+.huace-project-calendar .huace-calendar-makeup button { color: var(--huace-accent-ink); }
+.huace-project-calendar .huace-calendar-rest button { color: var(--muted-foreground); }
+.huace-project-calendar .rdp-day button[data-selected-single="true"] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+}
+
+.huace-calendar-holiday button::after, .huace-calendar-makeup button::after {
+    font-size: 10px;
+    line-height: 1;
+}
+
+.huace-calendar-holiday button::after { content: "休" / ""; }
+.huace-calendar-makeup button::after { content: "班" / ""; }
+.huace-calendar-status, .huace-calendar-events { font-size: 12px; }
+.huace-calendar-status a { color: var(--huace-accent-ink); text-decoration: underline; }
+.huace-calendar-events { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 4px 8px; }
+.huace-calendar-events time { margin-inline-end: 6px; color: var(--muted-foreground); }
+.huace-gantt-tick small { margin-inline-start: 3px; font-size: 10px; }

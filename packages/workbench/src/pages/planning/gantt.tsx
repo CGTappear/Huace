@@ -1,18 +1,20 @@
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { dependencyKinds, dependencyLabel, edgeId, localDate, statuses, taskLabel, taskOutline, taskProgress, type Project, type Task } from "./model";
+import type { ChinaDays } from "./china-calendar";
 import { DependencyMarker, dependencyMarkerUrls } from "./dependency-arrow";
 import { dependencyStroke, lineWidth } from "./dependency-edge";
 import { addDays, dayDistance, workCalendar, type schedule } from "./scheduler";
 
 type Props = {
     project: Project;
+    chinaDays: ChinaDays;
     plan: ReturnType<typeof schedule>;
     selected: string | null;
     onLocate: (id: string) => void;
     onUpdate: (id: string, changes: Partial<Task>) => void;
 };
 
-export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
+export function Gantt({ project, chinaDays, plan, selected, onLocate, onUpdate }: Props) {
     const markerId = useId();
     const outline = useMemo(() => taskOutline(project.tasks), [project.tasks]);
     const [zoom, setZoom] = useState<"day" | "week" | "month">("week");
@@ -36,7 +38,7 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
             offset += Math.max(interval, Math.round((monthStart.getTime() - Date.parse(date)) / 86_400_000));
         } else offset += interval;
     }
-    const calendar = workCalendar(project);
+    const calendar = workCalendar(project, chinaDays);
     const rows = new Map(outline.map(({ task }, index) => [task.id, index]));
     const rowHeight = 52;
     const header = 40;
@@ -85,10 +87,17 @@ export function Gantt({ project, plan, selected, onLocate, onUpdate }: Props) {
                 </button>)}
             </div>
             <div className="huace-gantt-grid" style={{ width: days * daySize, height: header + rows.size * rowHeight }}>
-                {ticks.map(({ date, offset }, index) => <div key={date} className="huace-gantt-tick"
-                    style={{ left: offset * daySize, width: ((ticks[index + 1]?.offset ?? days) - offset) * daySize }}>
-                    {zoom === "month" ? date.slice(0, 7) : date.slice(5)}
-                </div>)}
+                {ticks.map(({ date, offset }, index) => {
+                    const day = zoom === "day" ? chinaDays.get(date) : undefined;
+                    const resting = zoom === "day" && !calendar.isWorking(date);
+                    const makeup = day && !day.isOffDay && !resting;
+                    const marker = makeup ? "班" : day && resting ? "休" : undefined;
+                    const title = day ? `${day.name} · ${resting ? "休息日" : "调休上班"}` : resting ? "休息日" : undefined;
+                    return <div key={date} className="huace-gantt-tick" data-resting={resting}
+                        title={title} style={{ left: offset * daySize, width: ((ticks[index + 1]?.offset ?? days) - offset) * daySize }}>
+                        {zoom === "month" ? date.slice(0, 7) : date.slice(5)}{marker && <small>{marker}</small>}
+                    </div>;
+                })}
                 {todayDate >= first && todayDate <= last && <div className="huace-today" style={{ left: x(todayDate) + daySize / 2 }} title="今天" />}
                 <svg className="huace-gantt-lines" aria-hidden="true" width="100%" height="100%">
                     {project.edges.map((edge, index) => {
