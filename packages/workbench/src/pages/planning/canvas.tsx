@@ -1,3 +1,4 @@
+import { LinkLines } from "./frame-links";
 import { FrameBox } from "./frame-box";
 import { frames } from "./frames";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
@@ -280,6 +281,7 @@ function Board({ project: original, plan, selected, selectedEdge, tool, pen, sha
             onPaneClick={() => { actions.onSelect(null); actions.onSelectEdge(null); }}>
             <Controls position="bottom-left" />
             <ViewportPortal>
+                <LinkLines project={project} />
                 <svg className="huace-ink" aria-hidden="true">
                     {project.annotations.map(item => item.kind === "shape" ? drawShape(item, tool === "erase") : item.kind === "stroke" && <path key={item.id}
                         d={strokePath(item.points, item.width)} fill={item.color} className={tool === "erase" ? "huace-erasable" : undefined}

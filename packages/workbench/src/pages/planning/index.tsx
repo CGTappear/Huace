@@ -1,3 +1,4 @@
+import { FrameLinks } from "./frame-links";
 import { arrange, collect, frames, layouts, owner, replaceFrame } from "./frames";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
@@ -14,7 +15,7 @@ import { combineChinaDays, loadChinaCalendarYear, projectCalendarYears, type Chi
 import { ProjectCalendar } from "./project-calendar";
 import { Gantt } from "./gantt";
 import { DependencyDetails, Field, TaskDetails } from "./details";
-import { dependencyError, edgeId, localDate, newProject, newTask, readProject, shapes, type Shape, type Annotation, type Dependency, type Project, type Task } from "./model";
+import { validateLinks, scheduledEdges, dependencyError, edgeId, localDate, newProject, newTask, readProject, shapes, type Shape, type Annotation, type Dependency, type Project, type Task } from "./model";
 import { schedule, weeklyTasks } from "./scheduler";
 import "./planning.css";
 
@@ -100,17 +101,18 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     const today = localDate();
     const tasks = project?.tasks;
     const edges = project?.edges;
+    const frameLinks = project?.frameLinks;
     const projectStart = project?.start;
     const workdays = project?.workdays;
     const holidays = project?.holidays;
     const planning = useMemo(() => {
         try {
             const inputs = tasks && edges && projectStart && workdays && holidays;
-            return { plan: inputs ? schedule({ tasks, edges, start: projectStart, workdays, holidays }, chinaDays) : null, error: "" };
+            return { plan: inputs ? schedule({ tasks, edges, frameLinks, start: projectStart, workdays, holidays }, chinaDays) : null, error: "" };
         } catch (error) {
             return { plan: null, error: error instanceof Error ? error.message : "无法计算排期。" };
         }
-    }, [tasks, edges, projectStart, workdays, holidays, chinaDays]);
+    }, [tasks, edges, frameLinks, projectStart, workdays, holidays, chinaDays]);
     const plan = planning.plan;
     const otherPlans = useMemo(() => {
         const plans = new Map<string, ReturnType<typeof schedule>>();
@@ -165,7 +167,20 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         });
     }
 
+    function validLinks(next: Project) {
+        if (!next.frameLinks?.length) return true;
+        try {
+            validateLinks(next);
+            schedule(next, chinaDays);
+            return true;
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "分区依赖无效");
+            return false;
+        }
+    }
+
     function edit(update: (value: Project) => Project) {
+        if (project && !validLinks(update(project))) return;
         commit(workspace => ({
             ...workspace, projects: workspace.projects.map(item => item.id === workspace.active ? update(item) : item),
         }));
@@ -207,6 +222,8 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     }
 
     function updateTask(id: string, changes: Partial<Task>, projectId = project?.id) {
+        if ("frameId" in changes && project && projectId === project.id &&
+            !validLinks({ ...project, tasks: project.tasks.map(t => t.id === id ? { ...t, ...changes } : t) })) return;
         commit(workspace => {
             const target = workspace.projects.find(item => item.id === projectId);
             const task = target?.tasks.find(item => item.id === id);
@@ -220,7 +237,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         edit(value => {
             const positions = { ...value.positions };
             delete positions[id];
-            return { ...value, positions, tasks: value.tasks.filter(item => item.id !== id).map(item => item.parentId === id ? { ...item, parentId: undefined } : item), edges: value.edges.filter(item => item.source !== id && item.target !== id) };
+            return { ...value, frameLinks: value.frameLinks?.filter(l => l.source !== id && l.target !== id), positions, tasks: value.tasks.filter(item => item.id !== id).map(item => item.parentId === id ? { ...item, parentId: undefined } : item), edges: value.edges.filter(item => item.source !== id && item.target !== id) };
         });
         resetSelection();
     }
@@ -283,6 +300,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     function removeAnnotation(id: string) {
         if (project && frames(project).some(f => f.id === id && f.locked)) return toast.error("请先解锁分区");
         edit(value => ({ ...value, annotations: value.annotations.filter(item => item.id !== id),
+            frameLinks: value.frameLinks?.filter(l => l.source !== id && l.target !== id),
             tasks: value.tasks.map(task => task.frameId === id ? { ...task, frameId: undefined } : task),
         }));
         setAnnotation(null);
@@ -488,7 +506,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         {view === "canvas" && <>
             <div className="huace-project-summary" aria-label="项目概况">
                 <span><ListChecks size={15} /><strong>{project.tasks.length}</strong> 项任务</span>
-                <span><GitBranch size={15} /><strong>{project.edges.length}</strong> 条依赖</span>
+                <span><GitBranch size={15} /><strong>{project.edges.length + (frameLinks?.filter(l => l.type).length ?? 0)}</strong> 条依赖</span>
                 <span><CircleCheck size={15} /><strong>{done}</strong> 项已完成</span>
                 {conflicts > 0 && <span className="huace-summary-conflict"><TriangleAlert size={15} /><strong>{conflicts}</strong> 项冲突</span>}
                 {plan?.finish && <span className="huace-project-finish"><CalendarDays size={15} />预计完工 <strong>{plan.finish}</strong></span>}
@@ -552,12 +570,13 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                             <div className="flex flex-wrap gap-2">{layouts.map(mode => <button key={mode}
                                 onClick={() => edit(p => arrange(p, chosenAnnotation, mode))}>{mode}</button>)}</div>
                         </>}
+                        <FrameLinks key={chosenAnnotation.id} frame={chosenAnnotation} project={project} save={next => edit(() => next)} />
                     </>}
                     <button className="huace-delete" type="button" onClick={() => removeAnnotation(chosenAnnotation.id)}>{chosenAnnotation.kind === "frame" ? "解散分区，保留任务" : "删除"}</button>
                 </aside>}
             </div>
         </>}
-        {view === "gantt" && plan && <Gantt project={project} chinaDays={chinaDays} plan={plan} selected={selected} onLocate={locate} onUpdate={updateTask} />}
+        {view === "gantt" && plan && <Gantt project={{ ...project, edges: scheduledEdges(project) }} chinaDays={chinaDays} plan={plan} selected={selected} onLocate={locate} onUpdate={updateTask} />}
         {view === "week" && <div className="huace-view">
             <div className="huace-view-header"><strong>本周待办</strong><span>{week.length} 项</span></div>
             {!week.length && <p>本周没有待办任务。</p>}

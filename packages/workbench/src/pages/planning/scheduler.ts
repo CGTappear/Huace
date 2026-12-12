@@ -1,5 +1,5 @@
 import type { ChinaDays } from "./china-calendar";
-import { dependencyKinds, dependencyLabel, edgeId, taskLabel, type Dependency, type Project } from "./model";
+import { scheduledEdges, dependencyKinds, dependencyLabel, edgeId, taskLabel, type Dependency, type Project } from "./model";
 
 const DAY = 86_400_000;
 const toDay = (date: string) => Date.parse(date + "T00:00:00Z") / DAY;
@@ -62,12 +62,13 @@ export function workCalendar(project: Pick<Project, "workdays" | "holidays">, ch
     return { shift, count, isWorking: (date: string) => working(toDay(date)) };
 }
 
-export function schedule(project: Pick<Project, "tasks" | "edges" | "start" | "workdays" | "holidays">, chinaDays?: ChinaDays) {
+export function schedule(project: Pick<Project, "tasks" | "edges" | "frameLinks" | "start" | "workdays" | "holidays">, chinaDays?: ChinaDays) {
     const calendar = workCalendar(project, chinaDays);
+    const dependencies = scheduledEdges(project);
     const tasks = new Map(project.tasks.map(task => [task.id, task]));
     const incoming = new Map(project.tasks.map(task => [task.id, [] as Dependency[]]));
     const outgoing = new Map(project.tasks.map(task => [task.id, [] as string[]]));
-    for (const edge of project.edges) {
+    for (const edge of dependencies) {
         incoming.get(edge.target)!.push(edge);
         outgoing.get(edge.source)!.push(edge.target);
     }
@@ -136,7 +137,7 @@ export function weeklyTasks(project: Project, plan: ReturnType<typeof schedule>,
     const end = addDays(start, 6);
     const tasks = new Map(project.tasks.map(task => [task.id, task]));
     const predecessors = new Map<string, string[]>();
-    for (const edge of project.edges) {
+    for (const edge of dependencies) {
         if (edge.type && edge.type !== "FS") continue;
         const sources = predecessors.get(edge.target) ?? [];
         sources.push(edge.source);

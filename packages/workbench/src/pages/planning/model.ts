@@ -81,6 +81,7 @@ export const projectSchema = z.object({
     holidays: z.array(date),
     weekStart: z.union([z.literal(0), z.literal(1)]),
     tasks: z.array(task),
+    frameLinks: z.array(edge.pick({ source: true, target: true, type: true })).optional(),
     edges: z.array(edge),
     positions: z.record(point),
     annotations: z.array(annotation),
@@ -163,7 +164,7 @@ export function edgeId({ source, target }: Dependency) {
     return JSON.stringify([source, target]);
 }
 
-export function dependencyError(tasks: Task[], edges: Dependency[], { source, target }: Dependency) {
+export function dependencyError(tasks: Pick<Task, "id">[], edges: Dependency[], { source, target }: Dependency) {
     if (!tasks.some(task => task.id === source) || !tasks.some(task => task.id === target)) return "依赖两端必须是任务。";
     if (source === target) return "任务不能依赖自身。";
     const outgoing = new Map<string, string[]>();
@@ -206,5 +207,53 @@ export function readProject(value: unknown): Project {
         if (error) throw new Error(error);
         edges.push(edge);
     }
+    validateLinks(project);
     return project;
+}
+
+// A scheduled frame link constrains every member pair, including future members.
+export function scheduledEdges(p: Pick<Project, "tasks" | "edges" | "frameLinks">): Dependency[] {
+    if (!p.frameLinks?.length) return p.edges;
+    const members = new Map<string, string[]>();
+    for (const task of p.tasks) {
+        members.set(task.id, [task.id]);
+        if (task.frameId) {
+            const group = members.get(task.frameId) ?? [];
+            group.push(task.id);
+            members.set(task.frameId, group);
+        }
+    }
+    const result = [...p.edges];
+    const seen = new Set(result.map(edgeId));
+    for (const link of p.frameLinks) {
+        if (!link.type) continue;
+        for (const source of members.get(link.source) ?? []) {
+            for (const target of members.get(link.target) ?? []) {
+                const edge = { source, target, type: link.type };
+                if (seen.has(edgeId(edge))) throw new Error("分区依赖与已有任务依赖重复。");
+                seen.add(edgeId(edge));
+                result.push(edge);
+            }
+        }
+    }
+    return result;
+}
+
+export function validateLinks(p: Project) {
+    if (!p.frameLinks?.length) return;
+    const groups = new Set(p.annotations.filter(a => a.kind === "frame").map(a => a.id));
+    const ids = new Set([...groups, ...p.tasks.map(t => t.id)]);
+    const visited = new Set<string>();
+    const network: Dependency[] = [];
+    const endpoints = [...ids].map(id => ({ id }));
+    for (const link of p.frameLinks) {
+        if (!groups.has(link.source) && !groups.has(link.target) || !ids.has(link.source) || !ids.has(link.target)
+            || link.source === link.target || visited.has(edgeId(link))) throw new Error("分区关联无效或已存在。");
+        visited.add(edgeId(link));
+        if (link.type) {
+            const error = dependencyError(endpoints, network, link);
+            if (error) throw new Error(error);
+            network.push(link);
+        }
+    }
 }
