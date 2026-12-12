@@ -1,3 +1,5 @@
+import { FrameBox } from "./frame-box";
+import { frames } from "./frames";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
     Controls, Handle, Position, ReactFlow, ReactFlowProvider,
@@ -69,6 +71,8 @@ function TaskCard({ data, selected }: NodeProps<TaskNode>) {
 const nodeTypes = { task: TaskCard };
 type Props = {
     project: Project;
+    annotation: string | null;
+    saveFrame: (value: Project) => void;
     plan: ReturnType<typeof schedule> | null;
     selected: string | null;
     selectedEdge: string | null;
@@ -133,7 +137,10 @@ function graphRelations(edges: Dependency[], selected: string | null, selectedEd
     return { incoming, outgoing, related, emphasized };
 }
 
-function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusRequest, onEdgeColorChange, ...actions }: Props) {
+function Board({ project: original, plan, selected, selectedEdge, tool, pen, shape, focusRequest, onEdgeColorChange, ...actions }: Props) {
+    const [preview, setPreview] = useState<Project>();
+    const project = preview ?? original;
+    const collapsed = useMemo(() => new Set(frames(project).filter(f => f.collapsed).map(f => f.id)), [project.annotations]);
     const { screenToFlowPosition, setCenter, viewportInitialized } = useReactFlow();
     const detail = useViewportStore(state => state.transform[2] < 0.23 ? "block" : state.transform[2] < 0.55 ? "title" : "full");
     const mode = useThemeStore(state => state.theme);
@@ -173,7 +180,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
     useEffect(() => { rename.current = actions.onRename; }, [actions.onRename]);
     const relations = useMemo(() => graphRelations(project.edges, selected, selectedEdge), [project.edges, selected, selectedEdge]);
     const taskNodes = useMemo<TaskNode[]>(() => project.tasks.map(task => ({
-        id: task.id, type: "task", position: project.positions[task.id], measured: measurements.get(task.id),
+        id: task.id, hidden: !!task.frameId && collapsed.has(task.frameId), type: "task", position: project.positions[task.id], measured: measurements.get(task.id),
         selected: task.id === selected, ariaLabel: taskLabel(task),
         data: {
             task, date: plan?.dates.get(task.id), critical: Boolean(plan?.critical.has(task.id)),
@@ -182,7 +189,7 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
             incoming: relations.incoming.get(task.id)?.length ?? 0, outgoing: relations.outgoing.get(task.id)?.length ?? 0,
             onRename: (id, title) => rename.current(id, title),
         },
-    })), [project.tasks, project.positions, measurements, selected, plan, relations]);
+    })), [collapsed, project.tasks, project.positions, measurements, selected, plan, relations]);
     const nodes = useMemo(() => drag ? taskNodes.map(node =>
         node.id === drag.id ? { ...node, position: drag.position } : node) : taskNodes, [taskNodes, drag]);
     const dependencies = useMemo<CanvasDependency[]>(() => {
@@ -284,10 +291,9 @@ function Board({ project, plan, selected, selectedEdge, tool, pen, shape, focusR
                     if (item.kind === "stroke" || item.kind === "shape") return null;
                     const activate = () => tool === "erase" ? actions.onErase(item.id) : actions.onEditAnnotation(item.id);
                     const position = { left: item.position.x, top: item.position.y };
-                    if (item.kind === "frame") return <div key={item.id} className="huace-annotation huace-frame"
-                        style={{ ...position, width: item.width, height: item.height }}>
-                        <button className="nodrag nopan" type="button" onClick={activate}>{item.text}</button>
-                    </div>;
+                    if (item.kind === "frame") return <FrameBox key={item.id} frame={item} project={original}
+                        active={actions.annotation === item.id} tool={tool} preview={setPreview} save={actions.saveFrame}
+                        select={() => actions.onEditAnnotation(item.id)} erase={() => actions.onErase(item.id)} />;
                     return <button key={item.id} type="button" className={`huace-annotation huace-${item.kind} nodrag nopan`}
                         style={position} onClick={activate}>{item.text}</button>;
                 })}

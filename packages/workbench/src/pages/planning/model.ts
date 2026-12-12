@@ -69,7 +69,7 @@ const annotation = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("note"), id: z.string(), text: z.string(), position: point }),
     z.object({ kind: z.literal("text"), id: z.string(), text: z.string(), position: point }),
     z.object({ kind: z.literal("shape"), id: z.string(), shape: z.enum(["rectangle", "ellipse", "line", "arrow"]), start: point, end: point, color: z.string(), width: z.number().positive().finite() }),
-    z.object({ kind: z.literal("frame"), id: z.string(), text: z.string(), position: point, width: z.number().positive(), height: z.number().positive() }),
+    z.object({ kind: z.literal("frame"), locked: z.boolean().optional(), collapsed: z.boolean().optional(), id: z.string(), text: z.string(), position: point, width: z.number().positive(), height: z.number().positive() }),
 ]);
 
 export const projectSchema = z.object({

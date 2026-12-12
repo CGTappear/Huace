@@ -1,3 +1,4 @@
+import { arrange, collect, frames, layouts, owner, replaceFrame } from "./frames";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
@@ -198,7 +199,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     }
 
     function addTask(position: { x: number; y: number }, task = newTask()) {
-        edit(value => ({ ...value, tasks: [...value.tasks, task], positions: { ...value.positions, [task.id]: position } }));
+        edit(value => ({ ...value, tasks: [...value.tasks, { ...task, frameId: task.frameId ?? owner(value, position) }], positions: { ...value.positions, [task.id]: position } }));
         setSelected(task.id);
         setSelectedEdge(null);
         setAnnotation(null);
@@ -267,7 +268,11 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     }
 
     function addAnnotation(item: Annotation) {
-        edit(value => ({ ...value, annotations: [...value.annotations, item] }));
+        edit(value => {
+            const next = { ...value, annotations: [...value.annotations, item] };
+            return item.kind === "frame" ? collect(next, item) : next;
+        });
+        setSelectedEdge(null);
         if (item.kind === "note" || item.kind === "frame" || item.kind === "text") {
             setSelected(null);
             setAnnotation(item.id);
@@ -276,6 +281,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     }
 
     function removeAnnotation(id: string) {
+        if (project && frames(project).some(f => f.id === id && f.locked)) return toast.error("请先解锁分区");
         edit(value => ({ ...value, annotations: value.annotations.filter(item => item.id !== id),
             tasks: value.tasks.map(task => task.frameId === id ? { ...task, frameId: undefined } : task),
         }));
@@ -503,17 +509,19 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                         onChange={event => setPen({ ...pen, width: Number(event.target.value) })} /></label></>}
             </div>
             <div className="huace-editor">
-                {!project.tasks.length && tool === "select" && <div className="huace-empty">
+                {!project.tasks.length && !project.annotations.length && tool === "select" && <div className="huace-empty">
                     <span><Workflow size={25} /></span>
                     <h2>创建第一项任务</h2>
                     <p>拖动任务右侧连接点，建立前置与后继关系。</p>
                     <button className="huace-primary" type="button" onClick={createTask}><Plus size={17} />新建任务</button>
                 </div>}
-                <PlanningCanvas key={project.id} project={project} plan={plan} selected={selected} selectedEdge={selectedEdge} tool={tool} pen={pen} shape={shape} focusRequest={focus}
+                <PlanningCanvas annotation={annotation} saveFrame={next => edit(() => next)} key={project.id} project={project} plan={plan} selected={selected} selectedEdge={selectedEdge} tool={tool} pen={pen} shape={shape} focusRequest={focus}
                     onSelect={id => { setSelected(id); setSelectedEdge(null); setAnnotation(null); }}
                     onSelectEdge={id => { setSelectedEdge(id); if (id) { setSelected(null); setAnnotation(null); } }}
                     onEdgeColorChange={(id, color) => updateEdge(id, { color })}
-                    onCreate={addTask} onMove={(id, position) => edit(value => ({ ...value, positions: { ...value.positions, [id]: position } }))}
+                    onCreate={addTask} onMove={(id, position) => edit(value => ({ ...value,
+                        tasks: value.tasks.map(t => t.id === id ? { ...t, frameId: owner(value, position) } : t),
+                        positions: { ...value.positions, [id]: position } }))}
                     onRename={(id, title) => updateTask(id, { title })} onConnect={connect} onAnnotate={addAnnotation} onErase={removeAnnotation}
                     onEditAnnotation={id => { setAnnotation(id); setSelected(null); setSelectedEdge(null); }} />
                 {task && <TaskDetails key={task.id} task={task} project={project} plan={plan}
@@ -532,7 +540,20 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                         edit(value => ({ ...value, annotations: value.annotations.map(item =>
                             item.id === chosenAnnotation.id && item.kind !== "stroke" && item.kind !== "shape" ? { ...item, text } : item) }));
                     }} /></Field>
-                    <button className="huace-delete" type="button" onClick={() => removeAnnotation(chosenAnnotation.id)}>删除</button>
+                    {chosenAnnotation.kind === "frame" && <>
+                        <div>{project.tasks.filter(t => t.frameId === chosenAnnotation.id).length} 项任务 · 拖动标题整体移动</div>
+                        <div className="flex flex-wrap gap-2">
+                            <button onClick={() => edit(p => replaceFrame(p, { ...chosenAnnotation, collapsed: !chosenAnnotation.collapsed }))}>{chosenAnnotation.collapsed ? "展开" : "折叠"}</button>
+                            <button onClick={() => edit(p => replaceFrame(p, { ...chosenAnnotation, locked: !chosenAnnotation.locked }))}>{chosenAnnotation.locked ? "解锁" : "锁定位置"}</button>
+                        </div>
+                        {!chosenAnnotation.locked && <>
+                            <button onClick={() => edit(p => collect(p, chosenAnnotation))}>收纳框内未分区任务</button>
+                            <h2>整理任务</h2>
+                            <div className="flex flex-wrap gap-2">{layouts.map(mode => <button key={mode}
+                                onClick={() => edit(p => arrange(p, chosenAnnotation, mode))}>{mode}</button>)}</div>
+                        </>}
+                    </>}
+                    <button className="huace-delete" type="button" onClick={() => removeAnnotation(chosenAnnotation.id)}>{chosenAnnotation.kind === "frame" ? "解散分区，保留任务" : "删除"}</button>
                 </aside>}
             </div>
         </>}
