@@ -75,3 +75,43 @@ export function arrange(p: Project, f: Frame, layout: string): Project {
     return replaceFrame({ ...p, positions }, { ...f, collapsed: false, position: { x, y },
         width: Math.max(...xs) + 256 - x, height: Math.max(...ys) + 192 - y });
 }
+
+export function duplicate(p: Project, f: Frame): Project {
+    const id = crypto.randomUUID();
+    const shift = ({ x, y }: Point) => ({ x: x + f.width + 64, y });
+    const members = p.tasks.filter(t => t.frameId === f.id);
+    const ids = new Map(members.map(t => [t.id, crypto.randomUUID()]));
+    const positions = { ...p.positions };
+    const copies = members.map(t => {
+        const copy = ids.get(t.id)!;
+        positions[copy] = shift(p.positions[t.id]);
+        return { ...t, id: copy, frameId: id, parentId: t.parentId && ids.get(t.parentId), wbs: undefined, excel: undefined };
+    });
+    const internal = p.edges.filter(e => ids.has(e.source) && ids.has(e.target));
+    return { ...p, positions, tasks: [...p.tasks, ...copies],
+        annotations: [...p.annotations, { ...f, id, text: f.text + " 副本", position: shift(f.position) }],
+        edges: [...p.edges, ...internal.map(e => ({ ...e, source: ids.get(e.source)!, target: ids.get(e.target)! }))] };
+}
+
+export function removeGroup(p: Project, f: Frame, target?: Frame): Project {
+    const removed = new Set(p.tasks.filter(t => t.frameId === f.id && !target).map(t => t.id));
+    const positions = { ...p.positions };
+    for (const id of removed) delete positions[id];
+    const tasks = p.tasks.filter(t => !removed.has(t.id)).map(t => {
+        if (t.frameId === f.id) return { ...t, frameId: target?.id };
+        return t.parentId && removed.has(t.parentId) ? { ...t, parentId: undefined } : t;
+    });
+    const next = { ...p, tasks, positions, annotations: p.annotations.filter(a => a.id !== f.id),
+        edges: p.edges.filter(e => !removed.has(e.source) && !removed.has(e.target)),
+        frameLinks: p.frameLinks?.filter(l => !removed.has(l.source) && !removed.has(l.target)).map(l => ({
+            ...l, source: l.source === f.id ? target?.id : l.source, target: l.target === f.id ? target?.id : l.target,
+        })).flatMap(l => l.source && l.target && l.source !== l.target ? [{ ...l, source: l.source, target: l.target }] : []) };
+    return target ? arrange(next, target, "适应任务") : next;
+}
+
+export function split(p: Project, f: Frame, ids: Set<string>): Project {
+    const other = { ...f, text: f.text + " · 拆分", id: crypto.randomUUID(), collapsed: false,
+        position: { ...f.position, x: f.position.x + f.width + 64 } };
+    const tasks = p.tasks.map(t => t.frameId === f.id && ids.has(t.id) ? { ...t, frameId: other.id } : t);
+    return arrange({ ...p, tasks, annotations: [...p.annotations, other] }, other, "网格");
+}

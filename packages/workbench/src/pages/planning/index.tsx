@@ -1,3 +1,4 @@
+import { FrameActions } from "./frame-actions";
 import { FrameLinks } from "./frame-links";
 import { arrange, collect, frames, layouts, owner, replaceFrame } from "./frames";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -566,6 +567,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                         </div>
                         {!chosenAnnotation.locked && <>
                             <button onClick={() => edit(p => collect(p, chosenAnnotation))}>收纳框内未分区任务</button>
+                            <FrameActions key={chosenAnnotation.id} frame={chosenAnnotation} project={project} save={next => edit(() => next)} />
                             <h2>整理任务</h2>
                             <div className="flex flex-wrap gap-2">{layouts.map(mode => <button key={mode}
                                 onClick={() => edit(p => arrange(p, chosenAnnotation, mode))}>{mode}</button>)}</div>
