@@ -142,6 +142,19 @@ function Board({ project: original, plan, selected, selectedEdge, tool, pen, sha
     const [preview, setPreview] = useState<Project>();
     const project = preview ?? original;
     const collapsed = useMemo(() => new Set(frames(project).filter(f => f.collapsed).map(f => f.id)), [project.annotations]);
+    const summaries = useMemo(() => {
+        const spans = new Map<string, { start: string; end: string }>();
+        for (const t of original.tasks) {
+            const date = plan?.dates.get(t.id);
+            if (!t.frameId || !date || !collapsed.has(t.frameId)) continue;
+            const span = spans.get(t.frameId);
+            spans.set(t.frameId, {
+                start: span && span.start < date.start ? span.start : date.start,
+                end: span && span.end > date.end ? span.end : date.end,
+            });
+        }
+        return new Map([...spans].map(([id, span]) => [id, span.start + " 至 " + span.end]));
+    }, [original.tasks, plan, collapsed]);
     const { screenToFlowPosition, setCenter, viewportInitialized } = useReactFlow();
     const detail = useViewportStore(state => state.transform[2] < 0.23 ? "block" : state.transform[2] < 0.55 ? "title" : "full");
     const mode = useThemeStore(state => state.theme);
@@ -293,7 +306,7 @@ function Board({ project: original, plan, selected, selectedEdge, tool, pen, sha
                     if (item.kind === "stroke" || item.kind === "shape") return null;
                     const activate = () => tool === "erase" ? actions.onErase(item.id) : actions.onEditAnnotation(item.id);
                     const position = { left: item.position.x, top: item.position.y };
-                    if (item.kind === "frame") return <FrameBox key={item.id} frame={item} project={original}
+                    if (item.kind === "frame") return <FrameBox key={item.id} frame={item} summary={summaries.get(item.id) ?? ""} project={original}
                         active={actions.annotation === item.id} tool={tool} preview={setPreview} save={actions.saveFrame}
                         select={() => actions.onEditAnnotation(item.id)} erase={() => actions.onErase(item.id)} />;
                     return <button key={item.id} type="button" className={`huace-annotation huace-${item.kind} nodrag nopan`}

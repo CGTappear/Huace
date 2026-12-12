@@ -181,10 +181,13 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
     }
 
     function edit(update: (value: Project) => Project) {
-        if (project && !validLinks(update(project))) return;
+        if (!project) return false;
+        const next = update(project);
+        if (next === project || !validLinks(next)) return false;
         commit(workspace => ({
-            ...workspace, projects: workspace.projects.map(item => item.id === workspace.active ? update(item) : item),
+            ...workspace, projects: workspace.projects.map(item => item === project ? next : item),
         }));
+        return true;
     }
 
     function undo() {
@@ -251,8 +254,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
         const error = dependencyError(project.tasks, edges, edge);
         if (error) return toast.error(error);
         if (prior === edgeId(edge)) return;
-        edit(value => ({ ...value, edges: [...edges, edge] }));
-        openEdge(edgeId(edge));
+        if (edit(value => ({ ...value, edges: [...edges, edge] }))) openEdge(edgeId(edge));
     }
 
     function openEdge(id: string) {
@@ -313,6 +315,12 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
 
     function locate(id: string, projectId = project?.id) {
         if (projectId && projectId !== project?.id) chooseProject(projectId);
+        const target = current?.projects.find(p => p.id === projectId);
+        if (target) {
+            const frameId = target.tasks.find(t => t.id === id)?.frameId;
+            const frame = frames(target).find(f => f.id === frameId && f.collapsed);
+            if (frame) commit(w => ({ ...w, projects: w.projects.map(p => p === target ? replaceFrame(p, { ...frame, collapsed: false }) : p) }));
+        }
         setSelected(id);
         setSelectedEdge(null);
         setAnnotation(null);
@@ -566,6 +574,15 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                             <button onClick={() => edit(p => replaceFrame(p, { ...chosenAnnotation, locked: !chosenAnnotation.locked }))}>{chosenAnnotation.locked ? "解锁" : "锁定位置"}</button>
                         </div>
                         {!chosenAnnotation.locked && <>
+                            <button onClick={() => {
+                                const task = { ...newTask(), frameId: chosenAnnotation.id };
+                                edit(p => {
+                                    const members = p.tasks.filter(t => t.frameId === chosenAnnotation.id);
+                                    const x = chosenAnnotation.position.x + 32;
+                                    const y = Math.max(chosenAnnotation.position.y + 64, ...members.map(t => p.positions[t.id].y + 200));
+                                    return arrange({ ...p, tasks: [...p.tasks, task], positions: { ...p.positions, [task.id]: { x, y } } }, chosenAnnotation, "适应任务");
+                                });
+                            }}>在分区内添加任务</button>
                             <button onClick={() => edit(p => collect(p, chosenAnnotation))}>收纳框内未分区任务</button>
                             <FrameActions key={chosenAnnotation.id} frame={chosenAnnotation} project={project} save={next => edit(() => next)} />
                             <h2>整理任务</h2>

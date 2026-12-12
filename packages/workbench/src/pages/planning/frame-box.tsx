@@ -7,6 +7,7 @@ import { taskProgress, type Project } from "./model";
 type Props = {
     project: Project;
     frame: Frame;
+    summary: string;
     active: boolean;
     select: () => void;
     erase: () => void;
@@ -15,7 +16,7 @@ type Props = {
     save: (value: Project) => void;
 };
 
-export function FrameBox({ project, frame: f, active, select, erase, tool, preview, save }: Props) {
+export function FrameBox({ project, frame: f, summary, active, select, erase, tool, preview, save }: Props) {
     const { getZoom } = useReactFlow();
     const gesture = useRef<{ x: number; y: number; side: string; zoom: number } | null>(null);
     const members = project.tasks.filter(t => t.frameId === f.id);
@@ -51,8 +52,8 @@ export function FrameBox({ project, frame: f, active, select, erase, tool, previ
                     onPointerDown={event => start(event)} onDoubleClick={rename} title="拖动移动分区，双击改名，右键更多操作">
                     {f.text || "未命名分区"}{f.locked && " · 已锁定"}
                 </button>
-                {f.collapsed && <button type="button" onClick={toggle} className="absolute bottom-2 left-2">
-                    展开 · {members.length} 项任务 · {progress}%</button>}
+                {f.collapsed && <button type="button" onClick={toggle} className="absolute bottom-1 left-2 text-xs">
+                    展开 · 已完成 {members.filter(t => t.status === "done").length}/{members.length} · {progress}%<br />{summary}</button>}
                 {["n", "e", "s", "w"].map(side => <span key={side} className={'frame-hit ' + side}
                     onPointerDown={event => start(event)} onDoubleClick={fit} />)}
                 {active && !f.locked && !f.collapsed && tool === "select" &&
