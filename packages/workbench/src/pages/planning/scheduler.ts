@@ -137,7 +137,7 @@ export function weeklyTasks(project: Project, plan: ReturnType<typeof schedule>,
     const end = addDays(start, 6);
     const tasks = new Map(project.tasks.map(task => [task.id, task]));
     const predecessors = new Map<string, string[]>();
-    for (const edge of dependencies) {
+    for (const edge of scheduledEdges(project)) {
         if (edge.type && edge.type !== "FS") continue;
         const sources = predecessors.get(edge.target) ?? [];
         sources.push(edge.source);
