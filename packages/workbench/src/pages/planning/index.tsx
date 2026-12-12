@@ -595,7 +595,7 @@ export default function PlanningPage({ excel = false }: { excel?: boolean }) {
                 </aside>}
             </div>
         </>}
-        {view === "gantt" && plan && <Gantt project={{ ...project, edges: scheduledEdges(project) }} chinaDays={chinaDays} plan={plan} selected={selected} onLocate={locate} onUpdate={updateTask} />}
+        {view === "gantt" && plan && <Gantt key={project.id} project={{ ...project, edges: scheduledEdges(project) }} chinaDays={chinaDays} plan={plan} selected={selected} onLocate={locate} onUpdate={updateTask} />}
         {view === "week" && <div className="huace-view">
             <div className="huace-view-header"><strong>本周待办</strong><span>{week.length} 项</span></div>
             {!week.length && <p>本周没有待办任务。</p>}
